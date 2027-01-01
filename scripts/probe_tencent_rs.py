@@ -51,10 +51,22 @@ def probe_kline(symbol):
     node = obj.get("data", {}).get(symbol, {})
     rows = node.get("qfqday") or node.get("day") or []
     return {"symbol": symbol, "rows": len(rows), "first": rows[0][0] if rows else None,
-            "last": rows[-1][0] if rows else None, "sample": rows[-1][:6] if rows else None}
+            "last": rows[-1][0] if rows else None, "sample": rows[-1][:6] if rows else None,
+            "response_code": obj.get("code"), "node_keys": list(node.keys())}
+
+def probe_industry_indexes():
+    # Official SW2021 index codes: published L3 and parent L2 examples.
+    symbols = ["sh850111", "sh850113", "sh850122", "sh850142", "sh801016"]
+    results = []
+    for symbol in symbols:
+        try:
+            results.append({"ok": True, **probe_kline(symbol)})
+        except Exception as exc:
+            results.append({"ok": False, "symbol": symbol, "error": f"{type(exc).__name__}: {exc}"})
+    return results
 
 def main():
-    result = {"universe": [], "rank": None, "kline": None, "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
@@ -68,7 +80,7 @@ def main():
         result["kline"] = probe_kline("sh600519")
     except Exception as exc:
         result["errors"].append(f"kline: {type(exc).__name__}: {exc}")
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    result["sw_industry_indexes"] = probe_industry_indexes()\n    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
     main()
