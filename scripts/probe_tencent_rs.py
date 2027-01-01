@@ -17,7 +17,7 @@ def get(url):
     with urllib.request.urlopen(req, timeout=25) as resp:
         raw = resp.read()
         # Tencent quote endpoint may use GBK; K-line endpoint is UTF-8.
-        return raw.decode("utf-8", errors="replace")
+        return raw.decode("gbk", errors="replace")
 
 def probe_universe(tag):
     url = "https://qt.gtimg.cn/q=" + tag
@@ -34,6 +34,21 @@ def probe_universe(tag):
     return {"tag": tag, "bytes": len(raw), "matches": len(matches),
             "parsed": len(parsed), "sample": parsed[:5],
             "looks_like_error": ("v_pv_none_match" in raw or not raw.strip())}
+
+
+def probe_rank():
+    params = urllib.parse.urlencode({
+        "_appver": "11.17.0", "board_code": "aStock",
+        "sort_type": "price", "direct": "down",
+        "offset": "0", "count": "200"
+    })
+    url = "https://proxy.finance.qq.com/cgi/cgi-bin/rank/hs/getBoardRankList?" + params
+    raw = get(url)
+    obj = json.loads(raw)
+    data = obj.get("data", {})
+    rows = data.get("rank_list") or []
+    return {"total": data.get("total"), "rows": len(rows),
+            "sample": rows[:5], "keys": list(data.keys())}
 
 def probe_kline(symbol):
     params = urllib.parse.urlencode({
@@ -52,7 +67,7 @@ def probe_kline(symbol):
             "keys": list(node.keys())}
 
 def main():
-    result = {"universe": [], "kline": None, "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
