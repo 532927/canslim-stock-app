@@ -105,6 +105,19 @@ def compact_row(row, fields):
     return out
 
 
+def is_heavy_asset_industry(meta):
+    meta = meta if isinstance(meta, dict) else {}
+    industry = " ".join(str(meta.get(k, "")) for k in ("l3", "l2"))
+    return any(term in industry for term in (
+        "钢铁", "有色金属", "煤炭", "石油石化", "基础化工", "化学原料",
+        "化学制品", "化学纤维", "建筑材料", "建筑装饰", "电力", "公用事业",
+        "交通运输", "港口", "航运", "航空机场", "铁路", "房地产", "机械设备",
+        "工程机械", "专用设备", "通用设备", "汽车", "造纸", "环保", "能源金属",
+        "小金属", "工业金属", "贵金属", "通信设备", "电网设备", "电力设备",
+        "水泥", "玻璃", "航空航天"
+    ))
+
+
 def process_stock(item):
     code, meta = item
     code = str(code)
@@ -112,6 +125,9 @@ def process_stock(item):
     if not secucode:
         return code, {"status": "unknown", "error": "invalid security code"}
     result = {"industry": meta if isinstance(meta, dict) else {}}
+    heavy = is_heavy_asset_industry(meta)
+    return_field = "ROIC" if heavy else "ROEJQ"
+    result["returnField"] = return_field
     try:
         for key, report_name in REPORTS.items():
             rows = fetch_report(secucode, report_name)
@@ -123,13 +139,18 @@ def process_stock(item):
             }
         year_sets = [set(result[key]) for key in REPORTS]
         common = sorted(set.intersection(*year_sets))[-3:] if year_sets else []
-        if len(common) < 3 or any(
+        consecutive = len(common) == 3 and common[1] == common[0] + 1 and common[2] == common[1] + 1
+        required_missing = any(
             not all(result[k].get(y, {}).get(field) is not None for field in REQUIRED[k])
-            for k in REPORTS for y in common
-        ):
+            for k in ("income", "dupont", "cashflow") for y in common
+        )
+        selected_return_missing = any(
+            result["main"].get(y, {}).get(return_field) is None for y in common
+        )
+        if not consecutive or required_missing or selected_return_missing:
             result["status"] = "partial"
             result["commonYears"] = common
-            result["error"] = "three consecutive annual rows or required fields missing"
+            result["error"] = "three consecutive annual rows or industry-selected return/required fields missing"
         else:
             result["status"] = "complete"
             result["commonYears"] = common
