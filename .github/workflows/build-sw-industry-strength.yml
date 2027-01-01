@@ -1,9 +1,10 @@
-name: Build SW L3 industry strength ranking
+name: Build validated SW L3 industry strength ranking
 
 on:
   push:
     paths:
       - "data/sw_industry_members.json"
+      - "data/sw_index_code_crosswalk.csv"
       - ".github/workflows/build-sw-industry-strength.yml"
   workflow_dispatch:
   schedule:
@@ -22,7 +23,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Build full-market industry ranking
+      - name: Check ranking builder syntax
+        run: python -m py_compile scripts/build_sw_industry_strength.py
+      - name: Build validated SW L3 industry ranking
         run: python scripts/build_sw_industry_strength.py
       - name: Commit ranking data
         run: |
