@@ -76,7 +76,7 @@ def probe_legulegu():
         try:
             raw = get_bytes(url)
             html = raw.decode("utf-8", errors="replace")
-            scripts = re.findall(r'<script[^>]+src=[\"\\']([^\"\\']+)', html, flags=re.I)
+            scripts = re.findall(r\"<script[^>]+src=['\\\"]([^'\\\"]+)\", html, flags=re.I)
             out.append({"url": url, "bytes": len(raw), "title": re.findall(r'<title[^>]*>(.*?)</title>', html, flags=re.I|re.S)[:1],
                         "has_850111": "850111" in html, "has_table": "<table" in html.lower(),
                         "scripts": scripts[:30], "snippet": html[:500]})
