@@ -421,7 +421,7 @@ function updateNSignal(){
 }
 async function analyzeSupply(code){
  code=String(code||$("supplyCode").value||currentCode).trim();
- if(!/^\\d{6}$/.test(code)){$("nsStatus").textContent="请输入正确的6位A股代码。";return}
+ if(!/^\d{6}$/.test(code)){$("nsStatus").textContent="请输入正确的6位A股代码。";return}
  $("supplyCode").value=code;$("sSignal").textContent="读取中…";$("sDetail").textContent="正在查询流通市值";
  $("nsStatus").textContent="正在读取 "+code+" 的流通市值…";
  try{
