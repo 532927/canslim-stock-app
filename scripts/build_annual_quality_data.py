@@ -142,7 +142,7 @@ def process_stock(item):
             }
         year_sets = [set(result[key]) for key in REPORTS]
         common = sorted(set.intersection(*year_sets))[-3:] if year_sets else []
-        consecutive = len(common) == 3 and common[1] == common[0] + 1 and common[2] == common[1] + 1
+        consecutive = len(common) == 3 and int(common[1]) == int(common[0]) + 1 and int(common[2]) == int(common[1]) + 1
         required_missing = any(
             not all(result[k].get(y, {}).get(field) is not None for field in REQUIRED[k])
             for k in ("income", "dupont", "cashflow") for y in common
