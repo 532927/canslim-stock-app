@@ -185,14 +185,21 @@ function getStockItems(raw){
  if(!value||value[0]==="N")return [];
  return value.split("^").map(row=>{const p=row.split("~");return {market:p[0],code:p[1]||"",name:p[2]||p[3]||"",quoteId:""}}).filter(x=>/^\d{6}$/.test(x.code)&&x.name&&["sh","sz"].includes(x.market));
 }
+function selectStock(code,name){
+ currentCode=String(code);currentName=name||"";currentSecid=tencentSymbol(currentCode);
+ $("code").value=(currentName?currentName+" (":"")+currentCode+(currentName?")":"");
+ $("searchResults").classList.remove("show");
+ $("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">正在读取该股票最新价格…</div></div>';
+ refreshQuotes();loadKline();
+}
 function renderSearchItems(items){
  const box=$("searchResults");box.innerHTML="";
- items.forEach(x=>{const b=document.createElement("button");b.className="search-result";b.innerHTML="<span><strong></strong><br><small></small></span><small>选择 ›</small>";b.querySelector("strong").textContent=x.name;b.querySelector("span small").textContent=x.code+" · A股";b.addEventListener("click",()=>{currentCode=x.code;currentName=x.name;currentSecid=tencentSymbol(x.code);$("code").value=x.name+" ("+x.code+")";box.classList.remove("show");loadKline()});box.appendChild(b)});
+ items.forEach(x=>{const b=document.createElement("button");b.className="search-result";b.innerHTML="<span><strong></strong><br><small></small></span><small>选择 ›</small>";b.querySelector("strong").textContent=x.name;b.querySelector("span small").textContent=x.code+" · A股";b.addEventListener("click",()=>selectStock(x.code,x.name));box.appendChild(b)});
 }
 async function searchStocks(){
  const q=$("code").value.trim(),box=$("searchResults");
  if(!q){$("status").textContent="请输入企业名称或股票代码";return}
- if(/^\d{6}$/.test(q)){currentCode=q;currentName="";currentSecid=tencentSymbol(q);box.classList.remove("show");loadKline();return}
+ if(/^\d{6}$/.test(q)){selectStock(q,"");return}
  box.classList.add("show");box.innerHTML='<div class="search-result">正在通过腾讯财经搜索…</div>';$("search").disabled=true;
  try{
   const url="https://smartbox.gtimg.cn/s3/?v=2&t=all&c=10&q="+encodeURIComponent(q)+"&_="+Date.now();
@@ -210,7 +217,7 @@ async function searchStocks(){
   const items=getStockItems("v_hint="+JSON.stringify(String(hint))).slice(0,10);
   if(!items.length)throw new Error("腾讯财经没有找到匹配的A股，请换个关键词或直接输入6位代码");
   renderSearchItems(items);
-  if(items.length===1){currentCode=items[0].code;currentName=items[0].name;currentSecid=tencentSymbol(items[0].code);$("code").value=items[0].name+" ("+items[0].code+")";box.classList.remove("show");loadKline()}
+  if(items.length===1){selectStock(items[0].code,items[0].name)}
  }catch(e){box.innerHTML='<div class="search-result"></div>';box.firstChild.textContent="腾讯搜索失败："+(e.name==="AbortError"?"连接超时":e.message||"网络异常");$("status").textContent=box.firstChild.textContent}
  finally{$("search").disabled=false}
 }
@@ -520,16 +527,19 @@ async function analyzeSupply(code){
   $("nsStatus").textContent="S读取失败："+(e.message||"网络异常")+"；本次未使用免费中转，稍后可重试。";
  }
 }
+let stockLoadVersion=0;
 async function loadKline(){
+ const requestId=++stockLoadVersion,loadCode=currentCode||$("code").value.trim(),loadSecid=currentSecid||tencentSymbol(loadCode),loadPeriod=period;
  const typed=$("code").value.trim();
- const code=currentCode||typed;
+ const code=loadCode;
  if(!/^\d{6}$/.test(code)){$("status").textContent="请输入正确的6位股票代码";return}
  currentCode=code;$("search").disabled=true;$("status").textContent="正在获取真实行情…";
  $("selection").textContent="正在加载 "+code+"，请稍候";
  try{
-  const klt=period==="day"?"101":"102",limit=period==="day"?600:260;
-  const cacheKey="stock-"+code+"-"+period;
-  const lines=await fetchTencentKline(currentSecid,period==="day"?"day":"week",limit);
+  const klt=loadPeriod==="day"?"101":"102",limit=loadPeriod==="day"?600:260;
+  const cacheKey="stock-"+code+"-"+loadPeriod;
+  const lines=await fetchTencentKline(loadSecid,loadPeriod==="day"?"day":"week",limit);
+  if(requestId!==stockLoadVersion)return;
   if(!Array.isArray(lines)||!lines.length)throw new Error("没有找到该代码的K线数据，请检查代码或稍后重试");
   saveLocalData(cacheKey,lines);
   bars=lines.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
@@ -538,30 +548,30 @@ async function loadKline(){
   viewCount=Math.min(viewCount,bars.length);if(viewCount<20)viewCount=Math.min(60,bars.length);
   viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};
   drawChart();
-  $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
+  $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(loadPeriod==="day"?"日K":"周K")+" · "+bars.length+"根";
   $("dataInfo").textContent="前复权 · 对数刻度 · 截至 "+bars[bars.length-1].date;
   updateOhlcInfo();
   $("selection").textContent="点击＋放大蜡烛图，点击－缩小查看更长历史。";
   $("status").textContent="行情获取成功。成交量单位及复权口径以数据源为准。";
-  refreshQuotes();
   analyzeRS(code);
   $("fundamentalCode").value=code;analyzeFundamentals(code);
   $("institutionCode").value=code;analyzeInstitution(code);
  }catch(e){
   const cached=readLocalData("stock-"+code+"-"+period);
+  if(requestId!==stockLoadVersion)return;
   if(cached){
    bars=cached.data.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
    if(bars.length){
     updateNSignal();$("supplyCode").value=code;analyzeSupply(code);
     viewCount=Math.min(viewCount,bars.length);viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};drawChart();
-    $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
+    $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(loadPeriod==="day"?"日K":"周K")+" · "+bars.length+"根";
     $("dataInfo").textContent="本地缓存 · 非最新 · 保存于 "+new Date(cached.savedAt).toLocaleString("zh-CN");
     updateOhlcInfo();$("selection").textContent="当前显示上次成功加载的K线，仅供查看历史；网络恢复后请重新加载。";
     $("status").textContent="实时请求失败，已回退到本地缓存。原始错误："+(e.message||"网络异常");
    }else{bars=[];drawEmpty();$("status").textContent="获取失败："+(e.message||"网络异常");}
   }else{bars=[];drawEmpty();$("status").textContent="获取失败："+(e.message||"网络异常")+"。尚无可用缓存，请检查网络后重试。";$("selection").textContent="没有显示模拟数据，避免误导。"}
  }
- finally{$("search").disabled=false}
+ finally{if(requestId===stockLoadVersion)$("search").disabled=false}
 }
 function updateOhlcInfo(){if(!bars.length)return;const b=bars[bars.length-1],prev=bars.length>1?bars[bars.length-2].close:null,pct=prev?((b.close-prev)/prev*100):null,up=b.close>=b.open,color=up?"#ff7885":"#20d6a0";$("ohlcInfo").innerHTML='<span style="color:'+color+'">最新'+(period==="day"?"日K":"周K")+'（'+b.date+'）</span>　开盘 '+fmtQuote(b.open)+'　收盘 <b>'+fmtQuote(b.close)+'</b>　最高 '+fmtQuote(b.high)+'　最低 '+fmtQuote(b.low)+'　涨跌幅 <b style="color:'+(pct>=0?"#ff7885":"#20d6a0")+'">'+(pct==null?"--":(pct>0?"+":"")+pct.toFixed(2)+"%")+"</b>";}
 function drawEmpty(){const c=$("kchart"),ctx=c.getContext("2d"),dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);if(c.width!==pixelW)c.width=pixelW;if(c.height!==pixelH)c.height=pixelH;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);ctx.fillStyle="#8191a9";ctx.textAlign="center";ctx.font="14px sans-serif";ctx.fillText("输入股票代码，加载真实K线",w/2,h/2)}
