@@ -1,0 +1,34 @@
+name: Probe multi-source financial data
+on:
+  push:
+    paths:
+      - "scripts/probe_multi_source_financial_data.py"
+      - ".github/workflows/probe-multi-source-financial-data.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: multi-source-financial-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate probe syntax
+        run: python -m py_compile scripts/probe_multi_source_financial_data.py
+      - name: Probe Eastmoney, Tonghuashun and Tencent
+        run: python scripts/probe_multi_source_financial_data.py
+      - name: Commit probe report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/financial_source_probe.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Add multi-source financial API probe report"
+            git push
+          fi
