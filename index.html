@@ -694,26 +694,49 @@ async function analyzeInstitution(code){
   };
   try{
    let rows=[],latest="",previousRows=[],previous="";
+   const codeOf=x=>String(x.SECURITY_CODE||x.SECUCODE||x.STOCK_CODE||x["股票代码"]||"").replace(/\D/g,"");
+   let fundQueryErrors=[];
    for(const date of quarterDates()){
-    // 按报告期读取，再在本地筛选股票代码，避免组合过滤导致漏数。
-    const filter="(REPORT_DATE='"+date+"')";
-    let page=1,matched=[],totalPages=1;
-    do{
-     const url=endpoint+"?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber="+page+"&pageSize=500&sortTypes=1&sortColumns=SECURITY_CODE&source=WEB&client=WEB";
-     const json=await getJson(url);
-     const result=json?.result||json?.data||{};
-     const found=result?.data||[];
-     if(!Array.isArray(found)||!found.length)break;
-     const codeOf=x=>String(x.SECURITY_CODE||x.SECUCODE||x.STOCK_CODE||x["股票代码"]||"").replace(/\D/g,"");
-     matched=found.filter(x=>codeOf(x)===code);
-     if(matched.length)break;
-     const count=Number(result.count||result.total||0);
-     totalPages=count>0?Math.min(40,Math.ceil(count/500)):page;
-     page++;
-    }while(page<=totalPages&&page<=40);
+    let matched=[];
+    // 优先使用报告期 + 股票代码双条件，避免在庞大的报告期总表中只翻前40页。
+    const filters=[
+     "(REPORT_DATE='"+date+"')(SECURITY_CODE=\""+code+"\")",
+     "(SECURITY_CODE=\""+code+"\")(REPORT_DATE='"+date+"')"
+    ];
+    for(const filter of filters){
+     try{
+      const url=endpoint+"?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=500&source=WEB&client=WEB";
+      const json=await getJson(url);
+      const result=json?.result||json?.data||{};
+      const found=result?.data||[];
+      if(Array.isArray(found)){
+       matched=found.filter(x=>codeOf(x)===code);
+       if(matched.length)break;
+      }
+      if(json?.success===false||json?.code&&Number(json.code)!==0)fundQueryErrors.push(String(json?.message||json?.msg||"接口返回异常"));
+     }catch(e){fundQueryErrors.push(e.message||"组合条件查询失败")}
+    }
+    if(matched.length){rows=matched;latest=date;break;}
+    // 双条件未命中时，按报告期分页兜底；扩大页数上限，并记录真实接口错误。
+    try{
+     let page=1,totalPages=1;
+     do{
+      const filter="(REPORT_DATE='"+date+"')";
+      const url=endpoint+"?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber="+page+"&pageSize=500&sortTypes=1&sortColumns=SECURITY_CODE&source=WEB&client=WEB";
+      const json=await getJson(url);
+      const result=json?.result||json?.data||{};
+      const found=result?.data||[];
+      if(!Array.isArray(found)||!found.length)break;
+      matched=found.filter(x=>codeOf(x)===code);
+      if(matched.length)break;
+      const count=Number(result.count||result.total||0);
+      totalPages=count>0?Math.min(200,Math.ceil(count/500)):page;
+      page++;
+     }while(page<=totalPages&&page<=200);
+    }catch(e){fundQueryErrors.push(e.message||"报告期分页查询失败")}
     if(matched.length){rows=matched;latest=date;break;}
    }
-   if(!rows.length)throw new Error("近三年已披露报告期均未返回该股票的基金持仓记录");
+   if(!rows.length)throw new Error(fundQueryErrors.length?"基金接口查询异常："+[...new Set(fundQueryErrors)].slice(0,2).join("；"):"接口可访问，但近三年报告期未找到该股票记录；请检查接口筛选规则或字段映射");
    const getNum=(x,keys)=>{for(const k of keys){const v=x[k];if(v!==undefined&&v!==null&&v!==""&&Number.isFinite(Number(v)))return Number(v)}return null};
    const sharesKeys=["HOLD_NUM","HOLDING_NUM","持股数量","持股数"];
    const valueKeys=["HOLD_MARKET_CAP","HOLD_MV","持股市值"];
