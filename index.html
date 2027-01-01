@@ -69,12 +69,12 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 <section class="panel" id="rsPanel">
 <strong>CAN SLIM · RS 相对强度评级</strong>
-<p class="notice">按最近3个月、此前3个月、再此前3个月、更早3个月分别加权40% / 20% / 20% / 20%。当前先计算相对沪深300与中证500的加权超额收益；全市场1～99百分位排名需完整A股历史行情样本，未取得样本前不会伪造评级。</p>
+<p class="notice">A股版 IBD 风格 RS：最近3个月价格表现权重60%，此前3个月权重40%。使用复权收盘价；最终1～99评级必须与同一交易日全A股合资格样本横向排名，样本库接入前不显示虚假评级。</p>
 <div class="grid" id="rsGrid" style="margin-top:11px">
-<div class="metric"><span class="muted">RS模型分（1～99）</span><b id="rsRating">等待数据</b><span class="muted">相对指数模型分，非全市场排名</span></div>
-<div class="metric"><span class="muted">12个月加权超额收益</span><b id="rsExcess">等待分析</b><span class="muted" id="rsDetail">相对沪深300 / 中证500</span></div>
+<div class="metric"><span class="muted">RS评级（1～99）</span><b id="rsRating">等待数据</b><span class="muted">全市场百分位，样本库接入后启用</span></div>
+<div class="metric"><span class="muted">6个月加权价格表现</span><b id="rsExcess">等待分析</b><span class="muted" id="rsDetail">最近3个月60% · 此前3个月40%</span></div>
 </div>
-<p class="status" id="rsStatus">选中个股后自动计算；当前为相对指数模型分，并非全市场百分位。</p>
+<p class="status" id="rsStatus">选中个股后计算6个月加权表现；全市场样本库尚未接入，暂不生成1～99评级。</p>
 <div class="grid" style="margin-top:10px">
  <div class="metric"><span class="muted">追加日 · 近一个月</span><b id="addDayCount">等待日K</b><span class="muted" id="addDayHint">下跌放量、盘中探底≥2.5%、收盘跌幅不足1%</span></div>
  <div class="metric"><span class="muted">派发日 · 近一个月</span><b id="distDayCount">等待日K</b><span class="muted" id="distDayHint">放量、盘中冲高≥2.5%、收盘涨跌幅在-0.5%至+1%之间</span></div>
@@ -236,9 +236,8 @@ async function searchStocks(){
  finally{$("search").disabled=false}
 }
 
-// RS: date-aligned four-quarter relative strength plus transparent model score.
-// A true market-wide 1-99 percentile requires a complete A-share historical universe;
-// never present a benchmark-derived score as that percentile.
+// RS: six-month momentum proxy (latest 63 sessions 60%, prior 63 sessions 40%).
+// The 1-99 rating requires a same-date qualified A-share universe; do not fabricate it.
 function parseKlineRows(rows){
  return (rows||[]).map(line=>{
   const p=String(line).split(",");
@@ -287,35 +286,21 @@ function renderMarketDays(rows){
 async function analyzeRS(code){
  code=String(code||currentCode||"").trim();
  if(!/^\d{6}$/.test(code))return;
- $("rsRating").textContent="计算中…";$("rsExcess").textContent="计算中…";
- $("rsDetail").textContent="按共同交易日期对齐四个季度";
- $("rsStatus").textContent="正在读取个股及两大指数的日K…";
+ $("rsRating").textContent="待全市场排名";$("rsExcess").textContent="计算中…";
+ $("rsDetail").textContent="最近3个月60% · 此前3个月40%";
+ $("rsStatus").textContent="正在读取个股近6个月复权日K…";
  try{
-  const [stockRows,hsRows,zzRows]=await Promise.all([
-   fetchTencentKline(tencentSymbol(code),"day",600),
-   fetchTencentKline("sh000300","day",600),
-   fetchTencentKline("sh000905","day",600)
-  ]);
-  const stock0=parseKlineRows(stockRows),hsMap=new Map(parseKlineRows(hsRows).map(x=>[x.date,x])),zzMap=new Map(parseKlineRows(zzRows).map(x=>[x.date,x]));
-  const stock=[];
-  for(const x of stock0){if(hsMap.has(x.date)&&zzMap.has(x.date))stock.push({date:x.date,close:x.close,high:x.high,low:x.low,volume:x.volume,hs:hsMap.get(x.date).close,zz:zzMap.get(x.date).close})}
-  if(stock.length<253)throw new Error("三组日K共同交易日期不足253个，暂不能计算完整12个月");
-  const weights=[.4,.2,.2,.2],windows=[[0,63],[63,126],[126,189],[189,252]];
-  let excess=0,parts=[];
-  for(let i=0;i<windows.length;i++){
-   const [from,to]=windows[i],sr=alignedReturn(stock,from,to),hr=stock[stock.length-1-from].hs/stock[stock.length-1-to].hs-1,zr=stock[stock.length-1-from].zz/stock[stock.length-1-to].zz-1;
-   if(sr===null||!Number.isFinite(hr)||!Number.isFinite(zr))throw new Error("某个季度区间历史数据不足");
-   const ex=sr-(hr+zr)/2;excess+=weights[i]*ex;parts.push((ex*100).toFixed(1)+"%");
-  }
-  // A transparent 1-99 model score, centered at 50 when matching the benchmark.
-  // It is NOT a cross-sectional percentile or official IBD RS Rating.
-  const modelScore=Math.max(1,Math.min(99,Math.round(50+excess*160)));
-  $("rsRating").textContent=modelScore+" 分";
-  $("rsRating").style.color=modelScore>=70?"#35c99a":modelScore<40?"#f07878":"#f0c36b";
-  $("rsExcess").textContent=(excess>0?"+":"")+(excess*100).toFixed(2)+"%";
-  $("rsExcess").style.color=excess>=0?"#35c99a":"#f07878";
-  $("rsDetail").textContent="四阶段超额："+parts.join(" / ")+"；模型分非全市场百分位";
-  $("rsStatus").textContent="计算成功 · "+stock[stock.length-1].date+" · 与沪深300/中证500等权比较；正式全市场RS百分位仍需完整A股样本。";
+  const stockRows=await fetchTencentKline(tencentSymbol(code),"day",260);
+  const stock=parseKlineRows(stockRows);
+  if(stock.length<127)throw new Error("近6个月有效日K不足127个交易日，暂不能计算");
+  const recent=alignedReturn(stock,0,63),prior=alignedReturn(stock,63,126);
+  if(recent===null||prior===null)throw new Error("近6个月历史价格不完整");
+  const weighted=.6*recent+.4*prior;
+  $("rsRating").textContent="待全市场排名";$("rsRating").style.color="";
+  $("rsExcess").textContent=(weighted>=0?"+":"")+(weighted*100).toFixed(2)+"%";
+  $("rsExcess").style.color=weighted>=0?"#35c99a":"#f07878";
+  $("rsDetail").textContent="最近3个月 "+(recent>=0?"+":"")+(recent*100).toFixed(2)+"%（60%） · 此前3个月 "+(prior>=0?"+":"")+(prior*100).toFixed(2)+"%（40%）";
+  $("rsStatus").textContent="个股6个月加权表现计算成功 · "+stock[stock.length-1].date+"；全市场横向样本库尚未接入，因此暂不生成1～99百分位评级。";
   renderMarketDays(stockRows);
  }catch(e){
   $("rsRating").textContent="无法判断";$("rsExcess").textContent="无法判断";
