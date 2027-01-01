@@ -77,10 +77,10 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="rsStatus">选中个股后自动计算；当前为相对指数模型分，并非全市场百分位。</p>
 <div class="grid" style="margin-top:10px">
  <div class="metric"><span class="muted">追加日 · 近一个月</span><b id="addDayCount">等待日K</b><span class="muted" id="addDayHint">下跌放量、盘中探底≥2.5%、收盘跌幅不足1%</span></div>
- <div class="metric"><span class="muted">派发日 · 近一个月</span><b id="distDayCount">等待日K</b><span class="muted" id="distDayHint">上涨放量、盘中冲高≥2.5%、收盘涨幅不足1%</span></div>
+ <div class="metric"><span class="muted">派发日 · 近一个月</span><b id="distDayCount">等待日K</b><span class="muted" id="distDayHint">上涨放量、盘中冲高≥2.5%、收盘涨跌幅在-0.5%至+1%之间</span></div>
 </div>
 <div class="metric" style="margin-top:9px"><span class="muted">追加日 / 派发日明细</span><div id="marketDayDetails" class="notice" style="margin-top:7px">等待日K数据</div></div>
-<p class="notice">识别口径：成交量≥此前5个交易日平均量的150%；追加日要求收盘下跌、最低价较前收盘下探≥2.5%、收盘跌幅小于1%；派发日要求收盘上涨、最高价较前收盘冲高≥2.5%、收盘涨幅小于1%。只统计最近21个交易日，不把当日成交量计入五日均量。</p>
+<p class="notice">识别口径：成交量≥此前5个交易日平均量的150%；追加日要求收盘下跌、最低价较前收盘下探≥2.5%、收盘小幅下跌且跌幅不足0.5%；派发日要求最高价较前收盘冲高≥2.5%，收盘涨跌幅在-0.5%至+1%之间（允许小幅收跌）。只统计最近21个交易日，不把当日成交量计入五日均量。</p>
 </section>
 <section class="panel" id="institutionPanel">
 <strong>CAN SLIM · I / L 机构持仓与行业地位</strong>
@@ -113,7 +113,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
  <div class="metric"><span class="muted">中证500 · 追加日 / 派发日</span><b id="zz500DaySignals">等待日K</b><span class="muted" id="zz500DayDetail">市场行为统计</span></div>
  <div class="metric"><span class="muted">上证指数 · 追加日 / 派发日</span><b id="shDaySignals">等待日K</b><span class="muted" id="shDayDetail">市场行为统计</span></div>
 </div>
-<p class="notice">大盘追加日 / 派发日：按近21个交易日统计。追加日＝下跌、成交量≥此前5日均量150%、盘中较前收盘下探≥2.5%、收盘跌幅不足1%；派发日＝上涨、成交量≥此前5日均量150%、盘中较前收盘冲高≥2.5%、收盘涨幅不足1%。日K数据独立统计，切换周K时仍保留日线结果。</p>
+<p class="notice">大盘追加日 / 派发日：按近21个交易日统计。追加日＝成交量≥此前5日均量150%、盘中较前收盘下探≥2.5%、收盘小幅下跌且跌幅不足0.5%；派发日＝成交量≥此前5日均量150%、盘中较前收盘冲高≥2.5%、收盘涨跌幅在-0.5%至+1%之间。日K数据独立统计，切换周K时仍保留日线结果。</p>
 <p class="status" id="quoteStatus">选择数据源后获取行情；数据可能存在延迟。</p>
 </section>
 <section class="panel">
@@ -260,8 +260,8 @@ function renderMarketDays(rows){
   const base=data.slice(i-5,i).reduce((sum,v)=>sum+v.volume,0)/5;if(!(base>0))continue;
   validWindowDays++;
   const ratio=x.volume/base,closeRet=x.close/prev.close-1,lowRet=x.low/prev.close-1,highRet=x.high/prev.close-1;
-  const vol=ratio>=1.5, dip=lowRet<=-.025, addClose=closeRet<0&&closeRet>-.01;
-  const rise=highRet>=.025, distClose=closeRet<.01;
+  const vol=ratio>=1.5, dip=lowRet<=-.025, addClose=closeRet<0&&closeRet>-.005;
+  const rise=highRet>=.025, distClose=closeRet>-.005&&closeRet<.01;
   if(ratio>volumeRatioMax)volumeRatioMax=ratio;
   if(vol)volumeDays++;
   if(dip)dipDays++;
@@ -273,7 +273,7 @@ function renderMarketDays(rows){
   if(vol&&rise)distRiseDays++;
   if(vol&&rise&&distClose)distCloseDays++;
   if(vol&&dip&&addClose)adds.push({date:x.date,ratio,extreme:lowRet,close:closeRet});
-  // 派发日按盘中冲高后回落定义；收盘涨幅不足1%，允许小幅收跌。
+  // 派发日按盘中冲高后回落定义；收盘涨跌幅在-0.5%至+1%之间，允许小幅收跌。
   if(vol&&rise&&distClose)dists.push({date:x.date,ratio,extreme:highRet,close:closeRet});
  }
  $("addDayCount").textContent=adds.length+" 次";
@@ -282,7 +282,7 @@ function renderMarketDays(rows){
  $("distDayHint").textContent=dists.length?dists.map(x=>x.date+"（"+(x.ratio*100).toFixed(0)+"%量）").join("、"):"近21个交易日未发现";
  const line=(label,arr)=>arr.length?arr.map(x=>label+" "+x.date+" · 成交量"+(x.ratio*100).toFixed(0)+"% · 盘中"+(x.extreme*100).toFixed(2)+"% · 收盘"+(x.close*100>=0?"+":"")+(x.close*100).toFixed(2)+"%").join("<br>"):label+"：暂无符合条件的交易日";
  $("marketDayDetails").innerHTML=line("追加日",adds)+"<br>"+line("派发日",dists)+
-  "<br><span class='muted'>近21日独立诊断：有效日K "+data.length+" 根；可比较交易日 "+validWindowDays+" 天；放量≥1.5倍 "+volumeDays+" 天（最大量比 "+volumeRatioMax.toFixed(2)+"倍）；盘中探底≥2.5% "+dipDays+" 天；盘中冲高≥2.5% "+riseDays+" 天；收盘下跌但跌幅不足1% "+addCloseOnlyDays+" 天；收盘涨幅不足1% "+distCloseOnlyDays+" 天。组合条件：放量探底 "+addDipDays+" 天、追加最终 "+addCloseDays+" 天；放量冲高 "+distRiseDays+" 天、派发最终 "+distCloseDays+" 天。</span>";
+  "<br><span class='muted'>近21日独立诊断：有效日K "+data.length+" 根；可比较交易日 "+validWindowDays+" 天；放量≥1.5倍 "+volumeDays+" 天（最大量比 "+volumeRatioMax.toFixed(2)+"倍）；盘中探底≥2.5% "+dipDays+" 天；盘中冲高≥2.5% "+riseDays+" 天；收盘小幅下跌且跌幅不足0.5% "+addCloseOnlyDays+" 天；收盘涨跌幅在-0.5%至+1%之间 "+distCloseOnlyDays+" 天。组合条件：放量探底 "+addDipDays+" 天、追加最终 "+addCloseDays+" 天；放量冲高 "+distRiseDays+" 天、派发最终 "+distCloseDays+" 天。</span>";
 }
 async function analyzeRS(code){
  code=String(code||currentCode||"").trim();
@@ -531,8 +531,8 @@ function calcIndexDaySignals(data){
   const avg=rows.slice(i-5,i).reduce((sum,v)=>sum+v.volume,0)/5;if(!(avg>0))continue;
   validWindowDays++;
   const vr=x.volume/avg,closeRet=x.close/prev.close-1,lowRet=x.low/prev.close-1,highRet=x.high/prev.close-1;
-  const vol=vr>=1.5,dip=lowRet<=-.025,addClose=closeRet<0&&closeRet>-.01;
-  const rise=highRet>=.025,distClose=closeRet<.01;
+  const vol=vr>=1.5,dip=lowRet<=-.025,addClose=closeRet<0&&closeRet>-.005;
+  const rise=highRet>=.025,distClose=closeRet>-.005&&closeRet<.01;
   if(vr>volumeRatioMax)volumeRatioMax=vr;
   if(vol)volumeDays++;
   if(dip)dipDays++;
@@ -556,7 +556,7 @@ function renderMarketDaySignals(){
   const {adds,dists,diagnostic:z}=calcIndexDaySignals(data);
   $(countId).textContent=adds.length+" 追加 / "+dists.length+" 派发";
   const fmt=a=>a.length?a.map(x=>x.date+"（"+(x.vr*100).toFixed(0)+"%量）").join("、"):"无";
-  $(detailId).textContent="追加："+fmt(adds)+"；派发："+fmt(dists)+"；独立诊断：有效日K "+z.valid+"根，可比较 "+z.validWindowDays+"天，放量≥1.5倍 "+z.volumeDays+"天（最大量比 "+z.volumeRatioMax.toFixed(2)+"倍），探底≥2.5% "+z.dipDays+"天，冲高≥2.5% "+z.riseDays+"天，收盘下跌不足1% "+z.addCloseOnlyDays+"天，收盘涨幅不足1% "+z.distCloseOnlyDays+"天；组合：放量探底 "+z.addDipDays+"天/追加 "+z.addCloseDays+"天，放量冲高 "+z.distRiseDays+"天/派发 "+z.distCloseDays+"天。";
+  $(detailId).textContent="追加："+fmt(adds)+"；派发："+fmt(dists)+"；独立诊断：有效日K "+z.valid+"根，可比较 "+z.validWindowDays+"天，放量≥1.5倍 "+z.volumeDays+"天（最大量比 "+z.volumeRatioMax.toFixed(2)+"倍），探底≥2.5% "+z.dipDays+"天，冲高≥2.5% "+z.riseDays+"天，收盘小幅下跌不足0.5% "+z.addCloseOnlyDays+"天，收盘涨跌幅在-0.5%至+1%之间 "+z.distCloseOnlyDays+"天；组合：放量探底 "+z.addDipDays+"天/追加 "+z.addCloseDays+"天，放量冲高 "+z.distRiseDays+"天/派发 "+z.distCloseDays+"天。";
  }
 }
 function renderMarketSignals(){
