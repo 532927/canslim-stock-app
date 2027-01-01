@@ -66,15 +66,24 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="nsStatus">选中个股后自动计算N并读取S；S数据依赖东方财富公开行情接口。</p>
 <p class="notice">N的价格判断：收盘价突破此前约一年最高价，或距该高点不超过5%，视为接近新高。它不是对新产品/新管理层事件的自动确认。</p>
 </section>
+<section class="panel" id="rsPanel">
+<strong>CAN SLIM · RS 相对强度评级</strong>
+<p class="notice">按最近3个月、此前3个月、再此前3个月、更早3个月分别加权40% / 20% / 20% / 20%。当前先计算相对沪深300与中证500的加权超额收益；全市场1～99百分位排名需完整A股历史行情样本，未取得样本前不会伪造评级。</p>
+<div class="grid" id="rsGrid" style="margin-top:11px">
+<div class="metric"><span class="muted">RS评级（1～99）</span><b id="rsRating">等待数据</b><span class="muted">需要全市场横向排名</span></div>
+<div class="metric"><span class="muted">12个月加权超额收益</span><b id="rsExcess">等待分析</b><span class="muted" id="rsDetail">相对沪深300 / 中证500</span></div>
+</div>
+<p class="status" id="rsStatus">选择个股后自动计算；样本不足或接口失败时显示无法判断。</p>
+</section>
 <section class="panel" id="institutionPanel">
 <strong>CAN SLIM · I / L 机构持仓与行业地位</strong>
-<p class="notice">I：公募基金 + 国家队公开持仓；北向资金为可选补充。L：申万三级行业排名前2，排名数据尚未接入，暂不自动判断。</p>
+<p class="notice">I：公募基金 + 国家队公开持仓；北向资金为可选补充。L：申万三级前2或真龙头；三级行业不足5家时按申万二级前三。行业分类与成分股数据尚未接入，暂不自动判断。</p>
 <div class="search"><input id="institutionCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeInstitution" type="button">分析 I</button></div>
 <div class="grid" id="institutionGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">公募基金</span><b>等待分析</b><span class="muted">持仓家数 / 持股变化</span></div>
-<div class="metric"><span class="muted">国家队 / 社保养老</span><b>等待分析</b><span class="muted">中央汇金、证金、社保等公开持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div><div class="metric"><span class="muted">L · 行业地位</span><b>等待行业数据</b><span class="muted">申万三级行业排名前2；暂未接入自动排名</span></div>
+<div class="metric"><span class="muted">国家队 / 社保养老</span><b>等待分析</b><span class="muted">中央汇金、证金、社保等公开持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div><div class="metric"><span class="muted">L · 行业地位</span><b>等待行业数据</b><span class="muted">三级前2/真龙头；不足5家按二级前三</span></div>
 </div>
-<p class="status" id="institutionStatus">选中个股后读取公募及国家队公开股东持仓；北向为可选补充。L需等待申万三级行业排名数据接入。</p>
+<p class="status" id="institutionStatus">选中个股后读取公募及国家队公开股东持仓；北向为可选补充。L需等待申万行业分类及成分股数据接入。</p>
 <p class="notice" id="institutionDetail">行情与S使用腾讯；I以公募基金和国家队公开披露为主；北向资金为可选项，不以主力资金流冒充机构持仓。</p>
 </section>
 <section class="panel">
@@ -125,7 +134,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="metric"><span class="muted">I · 机构持仓</span><b>公募 + 国家队</b><span class="muted">北向资金为可选项</span></div>
 <div class="metric"><span class="muted">M · 大盘趋势</span><b>沪深300 + 中证500</b><span class="muted">结合20日均线</span></div>
 </div>
-<p class="status">注意：部分筛选仍在接入中；L行业排名尚未接入自动数据，I持仓以公开披露为准。</p>
+<p class="status">注意：RS全市场百分位及L申万行业排名仍需接入完整数据源；当前不会用不完整数据冒充通过。I持仓以公开披露为准。</p>
 </section>
 <footer>个人研究用途 · 不构成投资建议 · 行情可能延迟或缺失</footer>
 <script>
@@ -205,6 +214,47 @@ async function searchStocks(){
  }catch(e){box.innerHTML='<div class="search-result"></div>';box.firstChild.textContent="腾讯搜索失败："+(e.name==="AbortError"?"连接超时":e.message||"网络异常");$("status").textContent=box.firstChild.textContent}
  finally{$("search").disabled=false}
 }
+
+// RS provisional calculation: four consecutive 63-session excess-return windows.
+// This is NOT the official 1-99 cross-sectional rating until a full-market universe is available.
+function parseKlineRows(rows){
+ return (rows||[]).map(line=>{const p=String(line).split(",");return {date:p[0],close:Number(p[2])}}).filter(x=>x.date&&Number.isFinite(x.close)&&x.close>0);
+}
+function quarterReturn(data,fromBack,toBack){
+ const end=data.length-1-fromBack,start=data.length-1-toBack;
+ if(start<0||end<0||start>=end)return null;
+ return data[end].close/data[start].close-1;
+}
+async function analyzeRS(code){
+ code=String(code||currentCode||"").trim();
+ if(!/^\d{6}$/.test(code))return;
+ $("rsRating").textContent="无法判断";$("rsExcess").textContent="计算中…";
+ $("rsDetail").textContent="正在读取四个区间的历史行情";
+ $("rsStatus").textContent="正在计算相对沪深300和中证500的四阶段加权表现…";
+ try{
+  const stockRows=period==="day"&&bars.length>=260?bars.map(x=>x.date+","+x.close):await fetchTencentKline(tencentSymbol(code),"day",600);
+  const [hsRows,zzRows]=await Promise.all([fetchTencentKline("sh000300","day",600),fetchTencentKline("sh000905","day",600)]);
+  const stock=parseKlineRows(stockRows),hs=parseKlineRows(hsRows),zz=parseKlineRows(zzRows);
+  if(stock.length<253||hs.length<253||zz.length<253)throw new Error("至少需要约12个月完整日K数据");
+  const weights=[.4,.2,.2,.2],windows=[[0,63],[63,126],[126,189],[189,252]];
+  let excess=0,parts=[];
+  for(let i=0;i<windows.length;i++){
+   const [from,to]=windows[i],sr=quarterReturn(stock,from,to),hr=quarterReturn(hs,from,to),zr=quarterReturn(zz,from,to);
+   if(sr===null||hr===null||zr===null)throw new Error("某个季度区间历史数据不足");
+   const ex=sr-(hr+zr)/2;excess+=weights[i]*ex;parts.push((ex*100).toFixed(1)+"%");
+  }
+  $("rsExcess").textContent=(excess>0?"+":"")+(excess*100).toFixed(2)+"%";
+  $("rsExcess").style.color=excess>=0?"#35c99a":"#f07878";
+  $("rsRating").textContent="待全市场排名";
+  $("rsDetail").textContent="四阶段超额收益："+parts.join(" / ");
+  $("rsStatus").textContent="阶段计算成功 · "+stock[stock.length-1].date+"；这是相对两大指数的加权超额收益，不等同于全市场RS 1～99评级。";
+ }catch(e){
+  $("rsRating").textContent="无法判断";$("rsExcess").textContent="无法判断";
+  $("rsDetail").textContent=e.message||"历史行情不足";
+  $("rsStatus").textContent="RS计算失败："+(e.message||"行情接口异常")+"；不会用单一指数涨幅冒充RS评级。";
+ }
+}
+
 function exponentialAverage(data,n){const out=Array(data.length).fill(null);if(data.length<n)return out;let seed=0;for(let i=0;i<n;i++)seed+=data[i].close;let prev=seed/n;out[n-1]=prev;const alpha=2/(n+1);for(let i=n;i<data.length;i++){prev=data[i].close*alpha+prev*(1-alpha);out[i]=prev}return out}
 function volumeAverage(data,n){const out=Array(data.length).fill(null);let sum=0;for(let i=0;i<data.length;i++){sum+=data[i].volume||0;if(i>=n)sum-=data[i-n].volume||0;if(i>=n-1)out[i]=sum/n}return out}
 function bollinger(data,n=20,mult=2){const mid=Array(data.length).fill(null),upper=Array(data.length).fill(null),lower=Array(data.length).fill(null);for(let i=n-1;i<data.length;i++){let sum=0;for(let j=i-n+1;j<=i;j++)sum+=data[j].close;const avg=sum/n;let variance=0;for(let j=i-n+1;j<=i;j++)variance+=(data[j].close-avg)**2;const sd=Math.sqrt(variance/n);mid[i]=avg;upper[i]=avg+mult*sd;lower[i]=avg-mult*sd}return {mid,upper,lower}}
@@ -485,6 +535,7 @@ async function loadKline(){
   $("selection").textContent="点击＋放大蜡烛图，点击－缩小查看更长历史。";
   $("status").textContent="行情获取成功。成交量单位及复权口径以数据源为准。";
   refreshQuotes();
+  analyzeRS(code);
   $("fundamentalCode").value=code;analyzeFundamentals(code);
   $("institutionCode").value=code;analyzeInstitution(code);
  }catch(e){
@@ -674,7 +725,7 @@ async function analyzeInstitution(code){
  if(institutionPromise)return institutionPromise;
  institutionPromise=(async()=>{
   $("institutionStatus").textContent="正在分别读取公募基金和国家队公开持仓…";
-  $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>读取中…</b><span class="muted">按最新已披露报告期查询</span></div><div class="metric"><span class="muted">国家队 / 社保养老</span><b>读取中…</b><span class="muted">定期报告股东披露</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div><div class="metric"><span class="muted">L · 行业地位</span><b>等待行业数据</b><span class="muted">申万三级行业排名前2</span></div>';
+  $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>读取中…</b><span class="muted">按最新已披露报告期查询</span></div><div class="metric"><span class="muted">国家队 / 社保养老</span><b>读取中…</b><span class="muted">定期报告股东披露</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div><div class="metric"><span class="muted">L · 行业地位</span><b>等待行业数据</b><span class="muted">三级前2/真龙头；不足5家按二级前三</span></div>';
   const fundState={ok:false,html:"",error:"",date:""};
   const nationalState={ok:false,html:"",error:"",date:""};
   const endpoint="https://datacenter-web.eastmoney.com/api/data/v1/get";
