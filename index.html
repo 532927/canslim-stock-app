@@ -87,6 +87,29 @@ let currentCode="",currentSecid="",currentName="",period="day",bars=[],viewCount
 const api="https://push2his.eastmoney.com/api/qt/stock/kline/get";
 function secid(code){return (/^(5|6|9)/.test(code)?"1.":"0.")+code}
 function tencentSymbol(code){code=String(code);return (/^(6|5|9)/.test(code)?"sh":"sz")+code}
+function loadExternalScript(url,timeoutMs=12000,charset="gbk"){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement("script");let settled=false;
+  const timer=setTimeout(()=>finish(new Error("连接超时")),timeoutMs);
+  function finish(error){
+   if(settled)return;settled=true;clearTimeout(timer);
+   script.onload=null;script.onerror=null;
+   if(script.parentNode)script.parentNode.removeChild(script);
+   error?reject(error):resolve();
+  }
+  script.async=true;script.charset=charset;script.src=url;
+  script.onload=()=>finish();script.onerror=()=>finish(new Error("行情服务器连接失败"));
+  document.head.appendChild(script);
+ });
+}
+async function loadScriptGlobal(url,globalName,timeoutMs=12000,charset="gbk"){
+ try{delete window[globalName]}catch(e){window[globalName]=undefined}
+ await loadExternalScript(url,timeoutMs,charset);
+ const value=window[globalName];
+ if(value===undefined||value===null)throw new Error("行情接口没有返回预期数据");
+ try{delete window[globalName]}catch(e){}
+ return value;
+}
 function getStockItems(raw){
  const m=raw.match(/v_hint="([^"]*)"/);
  if(!m)throw new Error("腾讯搜索接口没有返回有效内容");
@@ -94,19 +117,31 @@ function getStockItems(raw){
  if(!value||value[0]==="N")return [];
  return value.split("^").map(row=>{const p=row.split("~");return {market:p[0],code:p[1]||"",name:p[2]||p[3]||"",quoteId:""}}).filter(x=>/^\d{6}$/.test(x.code)&&x.name&&["sh","sz"].includes(x.market));
 }
+function renderSearchItems(items){
+ const box=$("searchResults");box.innerHTML="";
+ items.forEach(x=>{const b=document.createElement("button");b.className="search-result";b.innerHTML="<span><strong></strong><br><small></small></span><small>选择 ›</small>";b.querySelector("strong").textContent=x.name;b.querySelector("span small").textContent=x.code+" · A股";b.addEventListener("click",()=>{currentCode=x.code;currentName=x.name;currentSecid=tencentSymbol(x.code);$("code").value=x.name+" ("+x.code+")";box.classList.remove("show");loadKline()});box.appendChild(b)});
+}
 async function searchStocks(){
  const q=$("code").value.trim(),box=$("searchResults");
  if(!q){$("status").textContent="请输入企业名称或股票代码";return}
  if(/^\d{6}$/.test(q)){currentCode=q;currentName="";currentSecid=tencentSymbol(q);box.classList.remove("show");loadKline();return}
  box.classList.add("show");box.innerHTML='<div class="search-result">正在通过腾讯财经搜索…</div>';$("search").disabled=true;
  try{
-  const url="https://smartbox.gtimg.cn/s3/?v=2&t=all&c=10&q="+encodeURIComponent(q);
-  const r=await fetchThroughFreeProxy(url,15000);
-  const bytes=await r.arrayBuffer();let raw;try{raw=new TextDecoder("gbk").decode(bytes)}catch(e){raw=new TextDecoder().decode(bytes)}
-  const items=getStockItems(raw).slice(0,10);
+  const url="https://smartbox.gtimg.cn/s3/?v=2&t=all&c=10&q="+encodeURIComponent(q)+"&_="+Date.now();
+  let hint;
+  try{
+   hint=await loadScriptGlobal(url,"v_hint",12000,"gbk");
+  }catch(directError){
+   const r=await fetchThroughFreeProxy(url,12000);
+   const bytes=await r.arrayBuffer();let raw;try{raw=new TextDecoder("gbk").decode(bytes)}catch(e){raw=new TextDecoder().decode(bytes)}
+   hint=null;
+   const itemsFallback=getStockItems(raw).slice(0,10);
+   if(!itemsFallback.length)throw directError;
+   renderSearchItems(itemsFallback);return;
+  }
+  const items=getStockItems("v_hint="+JSON.stringify(String(hint))).slice(0,10);
   if(!items.length)throw new Error("腾讯财经没有找到匹配的A股，请换个关键词或直接输入6位代码");
-  box.innerHTML="";
-  items.forEach(x=>{const b=document.createElement("button");b.className="search-result";b.innerHTML="<span><strong></strong><br><small></small></span><small>选择 ›</small>";b.querySelector("strong").textContent=x.name;b.querySelector("span small").textContent=x.code+" · A股";b.addEventListener("click",()=>{currentCode=x.code;currentName=x.name;currentSecid=tencentSymbol(x.code);$("code").value=x.name+" ("+x.code+")";box.classList.remove("show");loadKline()});box.appendChild(b)});
+  renderSearchItems(items);
  }catch(e){box.innerHTML='<div class="search-result"></div>';box.firstChild.textContent="腾讯搜索失败："+(e.name==="AbortError"?"连接超时":e.message||"网络异常");$("status").textContent=box.firstChild.textContent}
  finally{$("search").disabled=false}
 }
@@ -179,12 +214,23 @@ function readLocalData(key,maxAgeMs=30*24*60*60*1000){
  }catch(e){return null}
 }
 async function fetchTencentKline(symbol,periodType,count){
- const url="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq");
+ const variable="canslim_kline_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
+ const base="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get";
+ const params="?_var="+encodeURIComponent(variable)+"&param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq")+"&r="+Math.random();
+ const url=base+params;
  try{
-  const r=await fetchThroughFreeProxy(url,15000);
-  const json=await r.json(),node=json?.data?.[symbol];
-  const rows=node?.["qfq"+periodType]||node?.[periodType]||[];
-  if(!Array.isArray(rows)||!rows.length)throw new Error("腾讯接口未返回K线数据");
+  let json;
+  try{
+   json=await loadScriptGlobal(url,variable,15000,"utf-8");
+  }catch(directError){
+   const r=await fetchThroughFreeProxy(url,12000);
+   const raw=await r.text();
+   const body=raw.includes("=")?raw.slice(raw.indexOf("=")+1):raw;
+   json=JSON.parse(body);
+  }
+  const node=json?.data?.[symbol];
+  const rows=node?.["qfq"+periodType]||node?.[periodType]||node?.["new"+periodType]||[];
+  if(!Array.isArray(rows)||!rows.length)throw new Error("腾讯接口未返回有效K线");
   return rows.map(x=>Array.isArray(x)?x.join(","):String(x));
  }catch(e){throw new Error("行情请求失败："+(e.message||"网络异常"))}
 }
@@ -292,8 +338,20 @@ function parseTencentQuotes(raw){
  const out={};for(const m of raw.matchAll(/v_([a-z0-9]+)="([^"]*)"/gi)){const p=m[2].split("~");if(p.length<33)continue;const code=p[2]||m[1].slice(-6);out[code]={code,name:p[1],price:Number(p[3]),prev:Number(p[4]),open:Number(p[5]),volume:Number(p[6]),change:Number(p[31]),pct:Number(p[32]),high:Number(p[33]),low:Number(p[34]),amount:Number(p[37]||p[36]||0)}}return out;
 }
 async function getTencentQuotes(codes){
- const symbols=codes.map(c=>{const index=indexQuoteDefs.find(x=>x.code===c);return index?({"000001":"sh000001","000300":"sh000300","000905":"sh000905"}[c]):tencentSymbol(c)}).join(",");
- const r=await fetchThroughFreeProxy("https://qt.gtimg.cn/q="+symbols,15000),raw=new TextDecoder("gbk").decode(await r.arrayBuffer());return parseTencentQuotes(raw);
+ const symbols=codes.map(c=>{const index=indexQuoteDefs.find(x=>x.code===c);return index?({"000001":"sh000001","000300":"sh000300","000905":"sh000905"}[c]):tencentSymbol(c)});
+ const url="https://qt.gtimg.cn/q="+symbols.join(",")+"&_="+Date.now();
+ let raw="";
+ try{
+  await loadExternalScript(url,15000,"gbk");
+  symbols.forEach(symbol=>{const value=window["v_"+symbol];if(typeof value==="string"&&value.length)raw+="v_"+symbol+"="+JSON.stringify(value)+";";});
+  const result=parseTencentQuotes(raw);
+  if(!Object.keys(result).length)throw new Error("腾讯实时行情没有返回有效报价");
+  return result;
+ }catch(directError){
+  const r=await fetchThroughFreeProxy("https://qt.gtimg.cn/q="+symbols.join(","),12000);
+  const bytes=await r.arrayBuffer();const fallbackRaw=new TextDecoder("gbk").decode(bytes);
+  return parseTencentQuotes(fallbackRaw);
+ }
 }
 async function getEastmoneyQuotes(codes){
  const secids=codes.map(c=>(indexQuoteDefs.some(x=>x.code===c)?"1":marketId(c))+"."+c).join(",");
@@ -322,11 +380,21 @@ async function refreshQuotes(){
  $("quoteStatus").textContent="正在从"+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+"获取行情…";
  try{
   let data=source==="eastmoney"?await getEastmoneyQuotes(codes):source==="tencent"?await getTencentQuotes(codes):await getThsQuotes(codes);
+  try{localStorage.setItem("canslim-quotes-"+source,JSON.stringify({savedAt:Date.now(),data}))}catch(e){}
   const labels=indexQuoteDefs.map(x=>{const q=data[x.code];return q?quoteCard(q,x.name):'<div class="metric"><span class="muted">'+x.name+'</span><b>--</b><span class="muted">该数据源未返回</span></div>'});
   if(currentCode){const q=data[currentCode];labels.push(q?quoteCard(q,(currentName||q.name||currentCode)+" · "+currentCode):'<div class="metric"><span class="muted">当前个股 '+currentCode+'</span><b>--</b><span class="muted">该数据源未返回</span></div>')}else labels.push('<div class="metric"><span class="muted">当前个股</span><b>--</b><span class="muted">搜索股票后显示</span></div>');
   $("quoteGrid").innerHTML=labels.join("");
   $("quoteStatus").textContent="数据源："+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+" · 获取时间："+new Date().toLocaleString("zh-CN")+" · 具体行情时效以数据源为准。";
- }catch(e){$("quoteStatus").textContent="获取失败："+(e.message||"网络或接口异常")+"。可切换数据源重试。"}
+ }catch(e){
+  let cached=null;try{cached=JSON.parse(localStorage.getItem("canslim-quotes-"+source)||"null")}catch(x){}
+  if(cached&&cached.data&&Date.now()-cached.savedAt<7*24*60*60*1000){
+   const labels=indexQuoteDefs.map(x=>cached.data[x.code]?quoteCard(cached.data[x.code],x.name):'<div class="metric"><span class="muted">'+x.name+'</span><b>--</b><span class="muted">缓存中无此数据</span></div>');
+   if(currentCode)labels.push(cached.data[currentCode]?quoteCard(cached.data[currentCode],(currentName||currentCode)+" · "+currentCode):'<div class="metric"><span class="muted">当前个股 '+currentCode+'</span><b>--</b><span class="muted">缓存中无此数据</span></div>');
+   else labels.push('<div class="metric"><span class="muted">当前个股</span><b>--</b><span class="muted">搜索股票后显示</span></div>');
+   $("quoteGrid").innerHTML=labels.join("");
+   $("quoteStatus").textContent="实时行情暂不可用，已显示上次缓存（"+new Date(cached.savedAt).toLocaleString("zh-CN")+"），不是最新报价。错误："+(e.message||"网络异常");
+  }else $("quoteStatus").textContent="获取失败："+(e.message||"网络或接口异常")+"。可切换数据源重试。";
+ }
 }
 document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");period=b.dataset.period;viewCount=period==="day"?60:50;if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty()}));
 $("zoomIn").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.max(20,Math.floor(viewCount*.75));drawChart()});
