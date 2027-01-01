@@ -125,7 +125,7 @@ def compare(ths, em):
         pairs = {
             "deductParentNetProfit": (t.get("deductParentNetProfit", {}).get("value"), e.get("DEDUCT_PARENT_NETPROFIT")),
             "parentNetProfit": (t.get("netProfit", {}).get("value"), e.get("PARENT_NETPROFIT")),
-            "ROE": (t.get("roe", {}).get("value"), m.get("ROEJQ")),
+            "ROE": (t.get("roe", {}).get("value"), (float(m.get("ROEJQ")) / 100 if m.get("ROEJQ") is not None else None)),
         }
         metrics = {}
         for key, (a, b) in pairs.items():
