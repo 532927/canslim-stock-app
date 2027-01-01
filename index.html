@@ -71,10 +71,10 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <strong>CAN SLIM · RS 相对强度评级</strong>
 <p class="notice">按最近3个月、此前3个月、再此前3个月、更早3个月分别加权40% / 20% / 20% / 20%。当前先计算相对沪深300与中证500的加权超额收益；全市场1～99百分位排名需完整A股历史行情样本，未取得样本前不会伪造评级。</p>
 <div class="grid" id="rsGrid" style="margin-top:11px">
-<div class="metric"><span class="muted">RS评级（1～99）</span><b id="rsRating">等待数据</b><span class="muted">需要全市场横向排名</span></div>
+<div class="metric"><span class="muted">RS模型分（1～99）</span><b id="rsRating">等待数据</b><span class="muted">相对指数模型分，非全市场排名</span></div>
 <div class="metric"><span class="muted">12个月加权超额收益</span><b id="rsExcess">等待分析</b><span class="muted" id="rsDetail">相对沪深300 / 中证500</span></div>
 </div>
-<p class="status" id="rsStatus">选择个股后自动计算；样本不足或接口失败时显示无法判断。</p>
+<p class="status" id="rsStatus">选中个股后自动计算；当前为相对指数模型分，并非全市场百分位。</p>
 <div class="grid" style="margin-top:10px">
  <div class="metric"><span class="muted">追加日 · 近一个月</span><b id="addDayCount">等待日K</b><span class="muted" id="addDayHint">下跌放量、盘中探底≥3%、收盘跌幅不足1%</span></div>
  <div class="metric"><span class="muted">派发日 · 近一个月</span><b id="distDayCount">等待日K</b><span class="muted" id="distDayHint">上涨放量、盘中冲高≥3%、收盘涨幅不足1%</span></div>
@@ -270,7 +270,7 @@ function renderMarketDays(rows){
 }
 async function analyzeRS(code){
  code=String(code||currentCode||"").trim();
- if(!/^\\d{6}$/.test(code))return;
+ if(!/^\d{6}$/.test(code))return;
  $("rsRating").textContent="计算中…";$("rsExcess").textContent="计算中…";
  $("rsDetail").textContent="按共同交易日期对齐四个季度";
  $("rsStatus").textContent="正在读取个股及两大指数的日K…";
