@@ -17,7 +17,7 @@ button{border:0;border-radius:10px;padding:0 15px;background:#3979d6;color:white
 .tabs{display:flex;gap:8px;margin:13px 0 9px}.tabs button{padding:8px 17px;background:#26364e;min-height:36px}.tabs button.active{background:#3979d6}
 .chart-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}.zoom-group{display:flex;gap:8px}.zoom-group button{min-width:46px;font-size:20px;padding:0 14px}.zoom-label{font-size:12px;color:#9eabc0}
 .chart-wrap{background:#0d1726;border:1px solid #263650;border-radius:11px;overflow:hidden}
-canvas{display:block;width:100%;height:460px;touch-action:pan-y}
+canvas{display:block;width:100%;height:460px;touch-action:none;cursor:grab}canvas.dragging{cursor:grabbing}
 .legend{display:flex;gap:13px;flex-wrap:wrap;font-size:11px;color:#aebbd0;padding:8px 9px}
 .legend span:before{content:"";display:inline-block;width:17px;height:3px;vertical-align:middle;margin-right:6px;background:var(--c);border-radius:3px}
 .info{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#91a0b7;margin-top:8px}
@@ -33,11 +33,12 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <strong>个股 K 线</strong>
 <div class="search"><input id="code" type="search" maxlength="30" autocomplete="off" placeholder="输入企业名称或股票代码，如 贵州茅台 / 600519"><button id="search">搜索</button></div><div id="searchResults" class="search-results"></div>
 <div class="tabs"><button class="active" data-period="day">日K</button><button data-period="week">周K</button></div>
-<div class="chart-tools"><span class="zoom-label" id="zoomLabel">显示最近100根</span><div class="zoom-group"><button id="zoomIn" aria-label="放大K线">＋</button><button id="zoomOut" aria-label="缩小K线">－</button></div></div>
+<div class="chart-tools"><span class="zoom-label" id="zoomLabel">显示最近60根</span><div class="zoom-group"><button id="zoomIn" aria-label="放大K线">＋</button><button id="zoomOut" aria-label="缩小K线">－</button><button id="chartLatest" style="font-size:12px;min-width:72px">回到最新</button></div></div>
 <div class="chart-wrap"><canvas id="kchart"></canvas><div class="legend">
 <span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#e65b66">上涨</span><span style="--c:#25b58a">下跌</span><span style="--c:#ff8c42">成交量MA5</span><span style="--c:#62d6a5">成交量MA10</span>
 </div></div>
 <div class="info"><span id="stockInfo">尚未加载股票</span><span id="dataInfo">前复权 · 对数刻度</span></div>
+<p class="notice">操作提示：在K线图上左右拖动即可翻看历史；放大后也能拖动。双指缩放请使用下方＋／－。</p>
 <p class="notice" id="ohlcInfo">开盘、收盘、最高、最低及本周期涨跌幅将在加载K线后显示。</p>
 <p class="notice" id="selection">输入6位股票代码后查询。日K加载约600根，周K加载约260根。</p>
 <p class="status" id="status">数据来源：腾讯财经公开历史行情接口，经免费跨域中转读取；可能限流或调整。</p>
@@ -92,7 +93,9 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <footer>个人研究用途 · 不构成投资建议 · 行情可能延迟或缺失</footer>
 <script>
 const $=id=>document.getElementById(id);
-let currentCode="",currentSecid="",currentName="",period="day",bars=[],viewCount=60;
+let currentCode="",currentSecid="",currentName="",period="day",bars=[],viewCount=60,viewStart=0;
+const chartViews={day:null,week:null};
+let chartDrag=null;
 const api="https://push2his.eastmoney.com/api/qt/stock/kline/get";
 function secid(code){return (/^(5|6|9)/.test(code)?"1.":"0.")+code}
 function tencentSymbol(code){code=String(code);return (/^(6|5|9)/.test(code)?"sh":"sz")+code}
@@ -347,7 +350,8 @@ async function loadKline(){
   saveLocalData(cacheKey,lines);
   bars=lines.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
   if(!bars.length)throw new Error("行情数据格式异常");
-  viewCount=Math.min(viewCount,bars.length);if(viewCount<25)viewCount=Math.min(60,bars.length);
+  viewCount=Math.min(viewCount,bars.length);if(viewCount<20)viewCount=Math.min(60,bars.length);
+  viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};
   drawChart();
   $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
   $("dataInfo").textContent="前复权 · 对数刻度 · 截至 "+bars[bars.length-1].date;
@@ -360,7 +364,7 @@ async function loadKline(){
   if(cached){
    bars=cached.data.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
    if(bars.length){
-    viewCount=Math.min(viewCount,bars.length);drawChart();
+    viewCount=Math.min(viewCount,bars.length);viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};drawChart();
     $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
     $("dataInfo").textContent="本地缓存 · 非最新 · 保存于 "+new Date(cached.savedAt).toLocaleString("zh-CN");
     updateOhlcInfo();$("selection").textContent="当前显示上次成功加载的K线，仅供查看历史；网络恢复后请重新加载。";
@@ -374,7 +378,7 @@ function updateOhlcInfo(){if(!bars.length)return;const b=bars[bars.length-1],pre
 function drawEmpty(){const c=$("kchart"),ctx=c.getContext("2d"),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);ctx.fillStyle="#8191a9";ctx.textAlign="center";ctx.font="14px sans-serif";ctx.fillText("输入股票代码，加载真实K线",w/2,h/2)}
 function drawChart(){
  const c=$("kchart"),ctx=c.getContext("2d"),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
- const left=48,right=10,top=14,priceH=h*.67,volTop=h*.75,volH=h*.17,plotW=w-left-right,start=Math.max(0,bars.length-viewCount),shown=bars.slice(start),n=shown.length,step=plotW/n,candleW=Math.max(2,Math.min(12,step*.68));
+ const left=48,right=10,top=14,priceH=h*.67,volTop=h*.75,volH=h*.17,plotW=w-left-right;viewCount=Math.max(1,Math.min(viewCount,bars.length));viewStart=Math.max(0,Math.min(viewStart,bars.length-viewCount));const start=viewStart,shown=bars.slice(start,start+viewCount),n=shown.length,step=plotW/n,candleW=Math.max(2,Math.min(12,step*.68));
  const lows=shown.map(x=>x.low),highs=shown.map(x=>x.high),min=Math.min(...lows),max=Math.max(...highs),lo=Math.log(min*.97),hi=Math.log(max*1.03);
  const y=v=>top+(hi-Math.log(v))/(hi-lo)*priceH;
  ctx.font="10px sans-serif";ctx.textAlign="right";ctx.strokeStyle="#23334a";ctx.fillStyle="#91a0b7";ctx.lineWidth=1;
@@ -387,7 +391,8 @@ function drawChart(){
  function volumeLine(vals,color){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.25;let started=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step,yy=volTop+volH-v/maxVol*volH;if(!started){ctx.moveTo(x,yy);started=true}else ctx.lineTo(x,yy)});ctx.stroke()}volumeLine(vma5,"#ff8c42");volumeLine(vma10,"#62d6a5");
  ctx.strokeStyle="#344762";ctx.beginPath();ctx.moveTo(left,volTop);ctx.lineTo(w-right,volTop);ctx.stroke();
  const labels=[0,Math.floor((n-1)/2),n-1];ctx.fillStyle="#91a0b7";ctx.textAlign="center";labels.forEach(i=>{const x=left+(i+.5)*step;ctx.fillText(shown[i].date.slice(0,7),x,h-5)});
- $("zoomLabel").textContent="当前显示 "+n+" 根K线";
+ $("zoomLabel").textContent="第 "+(start+1)+"–"+(start+n)+" 根 / 共 "+bars.length+" 根";
+ chartViews[period]={start:viewStart,count:viewCount};
 }
 
 const indexQuoteDefs=[{code:"000001",name:"上证指数",ths:"1A0001"},{code:"000300",name:"沪深300",ths:"1A000300"},{code:"000905",name:"中证500",ths:"1A000905"}];
@@ -462,9 +467,46 @@ async function refreshQuotes(){
  return quoteRefreshPromise;
 }
 
-document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");period=b.dataset.period;viewCount=period==="day"?60:50;if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty()}));
-$("zoomIn").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.max(20,Math.floor(viewCount*.75));drawChart()});
-$("zoomOut").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.min(bars.length,Math.max(viewCount+1,Math.ceil(viewCount*1.35)));drawChart()});
+document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{
+ document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");
+ period=b.dataset.period;viewCount=period==="day"?60:50;
+ if(chartViews[period]){viewCount=chartViews[period].count;viewStart=chartViews[period].start}else viewStart=0;
+ if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty();
+}));
+function zoomStockChart(factor){
+ if(!bars.length)return;
+ const oldCount=viewCount,center=viewStart+oldCount/2;
+ viewCount=Math.max(20,Math.min(bars.length,Math.round(oldCount*factor)));
+ viewStart=Math.round(center-viewCount/2);
+ viewStart=Math.max(0,Math.min(viewStart,bars.length-viewCount));drawChart();
+}
+$("zoomIn").addEventListener("click",()=>zoomStockChart(.75));
+$("zoomOut").addEventListener("click",()=>zoomStockChart(1.35));
+$("chartLatest").addEventListener("click",()=>{if(!bars.length)return;viewStart=Math.max(0,bars.length-viewCount);drawChart()});
+const stockCanvas=$("kchart");
+stockCanvas.addEventListener("pointerdown",e=>{
+ if(!bars.length)return;
+ chartDrag={pointerId:e.pointerId,x:e.clientX,start:viewStart,count:viewCount,width:stockCanvas.clientWidth-58};
+ stockCanvas.classList.add("dragging");stockCanvas.setPointerCapture(e.pointerId);
+});
+stockCanvas.addEventListener("pointermove",e=>{
+ if(!chartDrag||chartDrag.pointerId!==e.pointerId)return;
+ const delta=e.clientX-chartDrag.x,step=chartDrag.width/chartDrag.count;
+ viewStart=Math.max(0,Math.min(bars.length-viewCount,Math.round(chartDrag.start-delta/step)));
+ drawChart();
+});
+function finishStockDrag(e){
+ if(!chartDrag)return;
+ if(stockCanvas.hasPointerCapture(chartDrag.pointerId))stockCanvas.releasePointerCapture(chartDrag.pointerId);
+ chartDrag=null;stockCanvas.classList.remove("dragging");
+}
+stockCanvas.addEventListener("pointerup",finishStockDrag);
+stockCanvas.addEventListener("pointercancel",finishStockDrag);
+stockCanvas.addEventListener("lostpointercapture",()=>{chartDrag=null;stockCanvas.classList.remove("dragging")});
+stockCanvas.addEventListener("wheel",e=>{
+ if(!bars.length)return;
+ if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();viewStart=Math.max(0,Math.min(bars.length-viewCount,viewStart+Math.sign(e.deltaX)*Math.max(1,Math.round(viewCount*.12))));drawChart()}
+},{passive:false});
 $("search").addEventListener("click",searchStocks);$("retryMarket").addEventListener("click",()=>loadMarket());$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 let resizeTimer=null;
