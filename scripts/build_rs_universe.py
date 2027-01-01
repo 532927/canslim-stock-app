@@ -69,6 +69,47 @@ def get_universe():
         unique[item["symbol"]] = item
     return list(unique.values()), total
 
+def fetch_eastmoney_kline(stock, count=260):
+    """Fallback: Eastmoney push2his, fqt=1 (前复权), daily bars."""
+    symbol = stock["symbol"]
+    market = "1" if symbol.startswith("sh") else "0"
+    secid = f"{market}.{symbol[-6:]}"
+    params = urllib.parse.urlencode({
+        "secid": secid, "klt": "101", "fqt": "1",
+        "lmt": str(count), "end": "20500101",
+        "fields1": "f1,f2,f3,f4,f5,f6",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57"
+    })
+    url = "https://push2his.eastmoney.com/api/qt/stock/kline/get?" + params
+    raw = get_bytes(url, timeout=10).decode("utf-8", errors="replace")
+    obj = json.loads(raw)
+    klines = ((obj.get("data") or {}).get("klines") or [])
+    parsed = []
+    for line in klines:
+        fields = line.split(",")
+        if len(fields) < 3:
+            continue
+        try:
+            parsed.append((fields[0], float(fields[2])))
+        except (TypeError, ValueError):
+            continue
+    parsed.sort(key=lambda x: x[0])
+    if len(parsed) < 127:
+        raise RuntimeError(f"东方财富历史K线不足：{len(parsed)}根")
+    latest_date, latest = parsed[-1]
+    p63, p126 = parsed[-64][1], parsed[-127][1]
+    if min(latest, p63, p126) <= 0:
+        raise RuntimeError("东方财富复权收盘价无效")
+    recent = latest / p63 - 1
+    prior = p63 / p126 - 1
+    return {
+        "code": stock["code"], "name": stock["name"], "symbol": symbol,
+        "date": latest_date, "recent63": round(recent, 8),
+        "prior63": round(prior, 8),
+        "weighted": round(0.60 * recent + 0.40 * prior, 8),
+        "bars": len(parsed), "source": "Eastmoney"
+    }
+
 def fetch_kline(stock, count=260):
     symbol = stock["symbol"]
     params = urllib.parse.urlencode({
@@ -76,53 +117,49 @@ def fetch_kline(stock, count=260):
         "param": f"{symbol},day,,,{count},qfq"
     })
     url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?" + params
-    last_error = None
-    for attempt in range(2):
-        try:
-            raw = get_bytes(url, timeout=8).decode("utf-8", errors="replace")
-            body = raw[raw.find("=") + 1:] if "=" in raw else raw
-            obj = json.loads(body)
-            node = (obj.get("data") or {}).get(symbol) or {}
-            rows = node.get("qfqday") or []
-            # Empty K-line payloads can be transient Tencent throttling/network
-            # responses. Retry those, but do not waste retries on genuinely
-            # short histories (e.g. newly listed shares).
-            if not rows:
-                last_error = RuntimeError("腾讯接口暂时未返回K线")
-                if attempt == 0:
-                    time.sleep(0.8)
-                    continue
-                return {"error": str(last_error), "symbol": symbol}
-            parsed = []
-            for row in rows:
-                if len(row) < 3:
-                    continue
-                try:
-                    parsed.append((str(row[0]), float(row[2])))
-                except (TypeError, ValueError):
-                    continue
-            parsed.sort(key=lambda x: x[0])
-            if len(parsed) < 127:
-                return {"error": f"历史K线不足：{len(parsed)}根", "symbol": symbol}
-            # Match the app's 63-session 60% + prior 63-session 40% formula.
-            latest_date = parsed[-1][0]
-            latest = parsed[-1][1]
-            p63 = parsed[-64][1]
-            p126 = parsed[-127][1]
-            if min(latest, p63, p126) <= 0:
-                return None
-            recent = latest / p63 - 1
-            prior = p63 / p126 - 1
-            weighted = 0.60 * recent + 0.40 * prior
-            return {"code": stock["code"], "name": stock["name"],
+    tencent_error = None
+    try:
+        raw = get_bytes(url, timeout=8).decode("utf-8", errors="replace")
+        body = raw[raw.find("=") + 1:] if "=" in raw else raw
+        obj = json.loads(body)
+        node = (obj.get("data") or {}).get(symbol) or {}
+        rows = node.get("qfqday") or []
+        parsed = []
+        for row in rows:
+            if len(row) < 3:
+                continue
+            try:
+                parsed.append((str(row[0]), float(row[2])))
+            except (TypeError, ValueError):
+                continue
+        parsed.sort(key=lambda x: x[0])
+        if len(parsed) >= 127:
+            latest_date, latest = parsed[-1]
+            p63, p126 = parsed[-64][1], parsed[-127][1]
+            if min(latest, p63, p126) > 0:
+                recent = latest / p63 - 1
+                prior = p63 / p126 - 1
+                return {
+                    "code": stock["code"], "name": stock["name"],
                     "symbol": symbol, "date": latest_date,
                     "recent63": round(recent, 8), "prior63": round(prior, 8),
-                    "weighted": round(weighted, 8), "bars": len(parsed)}
-        except Exception as exc:
-            last_error = exc
-            if attempt == 0:
-                time.sleep(0.25)
-    return {"error": str(last_error), "symbol": symbol}
+                    "weighted": round(0.60 * recent + 0.40 * prior, 8),
+                    "bars": len(parsed), "source": "Tencent"
+                }
+        tencent_error = f"腾讯K线不足或无效：{len(parsed)}根"
+    except Exception as exc:
+        tencent_error = str(exc)
+
+    # Only failed/incomplete Tencent records fall back to Eastmoney.
+    try:
+        result = fetch_eastmoney_kline(stock, count=count)
+        result["fallbackFrom"] = tencent_error
+        return result
+    except Exception as exc:
+        return {
+            "error": f"腾讯失败（{tencent_error}）；东方财富失败（{exc}）",
+            "symbol": symbol
+        }
 
 def percentile_ratings(rows):
     ordered = sorted(rows, key=lambda x: x["weighted"])
@@ -187,7 +224,7 @@ def main():
         raise RuntimeError(f"同一交易日有效样本过少：{len(aligned)}/{len(universe)}，拒绝发布")
     ranked = percentile_ratings(aligned)
     output = {
-        "source": "Tencent Finance adjusted daily K-line",
+        "source": "Tencent Finance + Eastmoney adjusted daily K-line fallback",
         "algorithm": "63-session return 60% + prior 63-session return 40%; cross-sectional percentile 1-99",
         "asOf": market_date,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
