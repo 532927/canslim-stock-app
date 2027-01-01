@@ -54,6 +54,17 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="fundamentalStatus">尚未分析。财务数据来自公开财报接口，披露可能存在延迟。</p>
 <p class="notice" id="fundamentalDetail">只使用扣非净利润字段；若数据源未提供该字段，不会改用普通净利润替代。</p>
 </section>
+<section class="panel" id="nsPanel">
+<strong>CAN SLIM · N / S 新变化与供需</strong>
+<p class="notice">S：流通市值20亿～500亿元。N：先用52周价格高点判断；新产品、新技术、新业务或管理层变化需要结合公告人工核实。</p>
+<div class="grid" id="nsGrid" style="margin-top:11px">
+<div class="metric"><span class="muted">N · 新高 / 新变化</span><b id="nSignal">等待个股K线</b><span class="muted" id="nDetail">需要日K或周K数据</span></div>
+<div class="metric"><span class="muted">S · 流通市值</span><b id="sSignal">等待分析</b><span class="muted" id="sDetail">标准：20亿～500亿元</span></div>
+</div>
+<div class="search"><input id="supplyCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeSupply" type="button">分析 S</button></div>
+<p class="status" id="nsStatus">选中个股后自动计算N并读取S；S数据依赖东方财富公开行情接口。</p>
+<p class="notice">N的价格判断：收盘价突破此前约一年最高价，或距该高点不超过5%，视为接近新高。它不是对新产品/新管理层事件的自动确认。</p>
+</section>
 <section class="panel">
 <strong>实时行情数据</strong>
 <div class="info" style="align-items:center;margin:10px 0">
@@ -96,7 +107,8 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="grid" style="margin-top:11px">
 <div class="metric"><span class="muted">C · 当季盈利</span><b>≥ 25%</b><span class="muted">剔除一次性收入</span></div>
 <div class="metric"><span class="muted">A · 年度盈利</span><b>≥ 20%</b><span class="muted">连续两年</span></div>
-<div class="metric"><span class="muted">S · 流通市值</span><b>30–300 亿</b><span class="muted">人民币</span></div>
+<div class="metric"><span class="muted">S · 流通市值</span><b>20–500 亿</b><span class="muted">人民币</span></div>
+<div class="metric"><span class="muted">N · 新变化</span><b>52周新高</b><span class="muted">新产品/新业务需核实</span></div>
 <div class="metric"><span class="muted">L · 行业地位</span><b>三级行业前 2</b><span class="muted">申万行业</span></div>
 <div class="metric"><span class="muted">I · 机构持仓</span><b>北向 + 公募</b><span class="muted">按实际披露更新</span></div>
 <div class="metric"><span class="muted">M · 大盘趋势</span><b>沪深300 + 中证500</b><span class="muted">结合20日均线</span></div>
@@ -395,6 +407,40 @@ async function loadMarket(force=false){
  return marketLoadPromise;
 }
 function fmt(v){return Number(v).toFixed(2)}
+function updateNSignal(){
+ const node=$("nSignal"),detail=$("nDetail");
+ if(!bars.length){node.textContent="等待K线";detail.textContent="暂无有效价格数据";return}
+ const windowSize=period==="day"?252:52,prior=bars.slice(Math.max(0,bars.length-windowSize-1),-1),latest=bars[bars.length-1];
+ if(!prior.length){node.textContent="数据不足";detail.textContent="需要至少两根K线";return}
+ const priorHigh=Math.max(...prior.map(x=>x.high).filter(Number.isFinite));
+ if(!(priorHigh>0)){node.textContent="数据不足";detail.textContent="历史最高价缺失";return}
+ const distance=(latest.close/priorHigh-1)*100;
+ if(latest.close>priorHigh){node.textContent="收盘突破前期高点";detail.textContent="较此前"+(period==="day"?"约252个交易日":"52周")+"最高价高 "+distance.toFixed(2)+"%"}
+ else if(distance>=-5){node.textContent="接近52周高点";detail.textContent="距此前高点 "+Math.abs(distance).toFixed(2)+"%，进入5%范围"}
+ else{node.textContent="暂未接近新高";detail.textContent="距此前高点 "+Math.abs(distance).toFixed(2)+"%"}
+}
+async function analyzeSupply(code){
+ code=String(code||$("supplyCode").value||currentCode).trim();
+ if(!/^\\d{6}$/.test(code)){$("nsStatus").textContent="请输入正确的6位A股代码。";return}
+ $("supplyCode").value=code;$("sSignal").textContent="读取中…";$("sDetail").textContent="正在查询流通市值";
+ $("nsStatus").textContent="正在读取 "+code+" 的流通市值…";
+ try{
+  const market=/^(6|5|9)/.test(code)?"1":"0";
+  const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f12,f14,f21&secids="+market+"."+code;
+  const response=await fetchThroughFreeProxy(url,15000),json=await response.json(),row=json?.data?.diff?.[0];
+  const cap=Number(row?.f21);
+  if(!Number.isFinite(cap)||cap<=0)throw new Error("接口未返回有效流通市值");
+  const yi=cap/1e8,pass=cap>=2e9&&cap<=5e10;
+  $("sSignal").textContent=pass?"符合 S":"不符合 S";
+  $("sSignal").style.color=pass?"#35c99a":"#f07878";
+  $("sDetail").textContent=(row.f14||code)+" · 流通市值 "+yi.toFixed(2)+"亿元";
+  $("nsStatus").textContent="S数据读取成功；来源：东方财富公开行情字段。市值会随股价变化。";
+ }catch(e){
+  $("sSignal").textContent="无法判断";$("sSignal").style.color="#f0c36b";
+  $("sDetail").textContent=e.message||"接口读取失败";
+  $("nsStatus").textContent="S读取失败："+(e.message||"网络异常")+"；可稍后重试。";
+ }
+}
 async function loadKline(){
  const typed=$("code").value.trim();
  const code=currentCode||typed;
@@ -409,6 +455,7 @@ async function loadKline(){
   saveLocalData(cacheKey,lines);
   bars=lines.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
   if(!bars.length)throw new Error("行情数据格式异常");
+  updateNSignal();$("supplyCode").value=code;analyzeSupply(code);
   viewCount=Math.min(viewCount,bars.length);if(viewCount<20)viewCount=Math.min(60,bars.length);
   viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};
   drawChart();
@@ -424,6 +471,7 @@ async function loadKline(){
   if(cached){
    bars=cached.data.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
    if(bars.length){
+    updateNSignal();$("supplyCode").value=code;analyzeSupply(code);
     viewCount=Math.min(viewCount,bars.length);viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};drawChart();
     $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
     $("dataInfo").textContent="本地缓存 · 非最新 · 保存于 "+new Date(cached.savedAt).toLocaleString("zh-CN");
@@ -670,7 +718,7 @@ stockCanvas.addEventListener("wheel",e=>{
  if(!bars.length)return;
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();viewStart=Math.max(0,Math.min(bars.length-viewCount,viewStart+Math.sign(e.deltaX)*Math.max(1,Math.round(viewCount*.12))));drawChart()}
 },{passive:false});
-$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
+$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
 $("search").addEventListener("click",searchStocks);$("retryMarket").addEventListener("click",()=>loadMarket());$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 let resizeTimer=null;
