@@ -74,12 +74,12 @@ function getStockItems(raw){
  if(!m)throw new Error("腾讯搜索接口没有返回有效内容");
  let value;try{value=JSON.parse('"'+m[1]+'"')}catch(e){value=m[1].replace(/\\\\/g,"\\").replace(/\\n/g,"")}
  if(!value||value[0]==="N")return [];
- return value.split("^").map(row=>{const p=row.split("~");return {market:p[0],code:p[1]||"",name:p[2]||p[3]||"",quoteId:""}}).filter(x=>/^\\d{6}$/.test(x.code)&&x.name&&["sh","sz"].includes(x.market));
+ return value.split("^").map(row=>{const p=row.split("~");return {market:p[0],code:p[1]||"",name:p[2]||p[3]||"",quoteId:""}}).filter(x=>/^\d{6}$/.test(x.code)&&x.name&&["sh","sz"].includes(x.market));
 }
 async function searchStocks(){
  const q=$("code").value.trim(),box=$("searchResults");
  if(!q){$("status").textContent="请输入企业名称或股票代码";return}
- if(/^\\d{6}$/.test(q)){currentCode=q;currentName="";currentSecid=tencentSymbol(q);box.classList.remove("show");loadKline();return}
+ if(/^\d{6}$/.test(q)){currentCode=q;currentName="";currentSecid=tencentSymbol(q);box.classList.remove("show");loadKline();return}
  box.classList.add("show");box.innerHTML='<div class="search-result">正在通过腾讯财经搜索…</div>';$("search").disabled=true;
  try{
   const url="https://smartbox.gtimg.cn/s3/?v=2&t=all&c=10&q="+encodeURIComponent(q);
