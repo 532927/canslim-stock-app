@@ -5,7 +5,8 @@ import re
 import ssl
 import certifi
 import urllib.parse
-import urllib.request\nimport urllib.error
+import urllib.request
+import urllib.error
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 HEADERS = {"User-Agent": UA, "Referer": "https://gu.qq.com/"}
@@ -269,7 +270,9 @@ def main():
         result["errors"].append(f"eastmoney_sw3: {type(exc).__name__}: {exc}")
     result["legulegu"] = probe_legulegu()
     result["sw_official"] = probe_sw_official()
-    result["ths_industry"] = probe_ths_industry()\n    result["ths_api_assets"] = probe_ths_api_assets()\n    result["sw_frontend_assets"] = probe_sw_frontend_assets()
+    result["ths_industry"] = probe_ths_industry()
+    result["ths_api_assets"] = probe_ths_api_assets()
+    result["sw_frontend_assets"] = probe_sw_frontend_assets()
     result["sw_direct_api"] = probe_sw_direct_api()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
