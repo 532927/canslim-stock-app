@@ -397,11 +397,11 @@ function drawMarketChart(canvas,allData){
  const id=canvas.id;marketChartData[id]=allData;
  const count=Math.max(1,Math.min(allData.length,marketZoom[id]||100));
  marketZoom[id]=count;marketViewStart[id]=Math.max(0,Math.min(marketViewStart[id]||0,allData.length-count));
- const start=marketViewStart[id],data=allData.slice(start,start+count),ctx=canvas.getContext("2d"),dpr=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
- canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
+ const start=marketViewStart[id],data=allData.slice(start,start+count),ctx=canvas.getContext("2d"),dpr=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth,h=canvas.clientHeight;
+ const pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);if(canvas.width!==pixelW)canvas.width=pixelW;if(canvas.height!==pixelH)canvas.height=pixelH;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
  const left=49,right=8,top=12,bottom=22,pw=w-left-right,ph=h-top-bottom,n=data.length,step=pw/n,cw=Math.max(1,Math.min(5,step*.65));
- const e20=exponentialAverage(allData,20).slice(start,start+n),e50=exponentialAverage(allData,50).slice(start,start+n),e200=exponentialAverage(allData,200).slice(start,start+n);
- const bands=bollinger(allData,20,2),bollUpper=bands.upper.slice(start,start+n),bollMid=bands.mid.slice(start,start+n),bollLower=bands.lower.slice(start,start+n);
+ const indicators=getChartIndicators(allData),e20=indicators.ema20.slice(start,start+n),e50=indicators.ema50.slice(start,start+n),e200=indicators.ema200.slice(start,start+n);
+ const bollUpper=indicators.boll.upper.slice(start,start+n),bollMid=indicators.boll.mid.slice(start,start+n),bollLower=indicators.boll.lower.slice(start,start+n);
  const vals=[];data.forEach(x=>vals.push(x.low,x.high));[e20,e50,e200,bollUpper,bollMid,bollLower].forEach(a=>a.forEach(v=>{if(v!==null)vals.push(v)}));
  const min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.06||1,lo=min-pad,hi=max+pad,y=v=>top+(hi-v)/(hi-lo)*ph;
  ctx.font="10px sans-serif";ctx.textAlign="right";ctx.fillStyle="#91a0b7";ctx.strokeStyle="#23334a";
@@ -425,7 +425,7 @@ function enableMarketPan(){
    const d=marketDrags[canvas.id];if(!d||d.pointerId!==e.pointerId)return;
    const shift=Math.round((e.clientX-d.x)/(d.width/d.count));
    marketViewStart[canvas.id]=Math.max(0,Math.min(marketMaxStart(canvas.id),d.start-shift));
-   drawMarketChart(canvas,marketChartData[canvas.id]);
+   scheduleMarketDraw(canvas.id);
   });
   const finish=e=>{const d=marketDrags[canvas.id];if(!d)return;if(canvas.hasPointerCapture(d.pointerId))canvas.releasePointerCapture(d.pointerId);delete marketDrags[canvas.id];canvas.classList.remove("dragging")};
   canvas.addEventListener("pointerup",finish);canvas.addEventListener("pointercancel",finish);canvas.addEventListener("lostpointercapture",()=>{delete marketDrags[canvas.id];canvas.classList.remove("dragging")});
