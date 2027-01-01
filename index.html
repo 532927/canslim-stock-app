@@ -232,7 +232,7 @@ async function analyzeRS(code){
  $("rsDetail").textContent="正在读取四个区间的历史行情";
  $("rsStatus").textContent="正在计算相对沪深300和中证500的四阶段加权表现…";
  try{
-  const stockRows=period==="day"&&bars.length>=260?bars.map(x=>x.date+","+x.close):await fetchTencentKline(tencentSymbol(code),"day",600);
+  const stockRows=period==="day"&&bars.length>=260?bars.map(x=>x.date+",0,"+x.close):await fetchTencentKline(tencentSymbol(code),"day",600);
   const [hsRows,zzRows]=await Promise.all([fetchTencentKline("sh000300","day",600),fetchTencentKline("sh000905","day",600)]);
   const stock=parseKlineRows(stockRows),hs=parseKlineRows(hsRows),zz=parseKlineRows(zzRows);
   if(stock.length<253||hs.length<253||zz.length<253)throw new Error("至少需要约12个月完整日K数据");
