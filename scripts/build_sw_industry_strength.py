@@ -15,6 +15,7 @@ OUT_FILE = ROOT / "data" / "sw_industry_strength.json"
 UA = "Mozilla/5.0 CANSLIM-PWA industry-strength/1.0"
 SW_CONTEXT = ssl._create_unverified_context()
 SW_BASE = "https://www.swsresearch.com/institute-sw/api/index_publish/trend/"
+SW_COMPONENT_BASE = "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/"
 QQ_BASE = "https://proxy.finance.qq.com/cgi/cgi-bin/rank/hs/getBoardRankList"
 
 
@@ -112,19 +113,64 @@ def fetch_tencent_quotes():
     return quotes, {"reportedTotal": max(totals), "quoteCount": len(quotes), "pageRows": pages}
 
 
+def validate_index_mapping(item):
+    code = str(item.get("swCode", "")).strip()
+    local_codes = {str(x).split(".")[0].zfill(6) for x in (item.get("codes") or [])}
+    if not code or len(local_codes) < 5:
+        return item, None, "no index code or fewer than five constituents"
+    params = urllib.parse.urlencode({"swindexcode": code, "page": "1", "page_size": "10000"})
+    try:
+        obj = get_json(SW_COMPONENT_BASE + "?" + params, "https://www.swsresearch.com/", SW_CONTEXT)
+        node = obj.get("data") or {}
+        rows = node.get("results") or []
+        official_codes = {str(x.get("stockcode", "")).zfill(6) for x in rows if x.get("stockcode")}
+        overlap = len(local_codes & official_codes)
+        official_coverage = overlap / len(official_codes) if official_codes else 0
+        local_coverage = overlap / len(local_codes) if local_codes else 0
+        if len(official_codes) < 5 or official_coverage < 0.70 or local_coverage < 0.50:
+            return item, {
+                "officialCount": len(official_codes), "localCount": len(local_codes),
+                "overlap": overlap, "officialCoverage": round(official_coverage * 100, 2),
+                "localCoverage": round(local_coverage * 100, 2),
+            }, "official component overlap below validation threshold"
+        return item, {
+            "officialCount": len(official_codes), "localCount": len(local_codes),
+            "overlap": overlap, "officialCoverage": round(official_coverage * 100, 2),
+            "localCoverage": round(local_coverage * 100, 2),
+        }, None
+    except Exception as exc:
+        return item, None, f"{type(exc).__name__}: {exc}"
+
+
 def main():
     members = json.loads(MEMBERS_FILE.read_text(encoding="utf-8"))
     industries = members.get("industries") or []
     if len(industries) < 150:
         raise RuntimeError(f"SW industry map incomplete: {len(industries)}")
-    if any(not item.get("swCode") for item in industries):
-        raise RuntimeError("SW industry map lacks official swCode; refresh membership map first")
+
+    candidates = [x for x in industries if x.get("swCode") and len(x.get("codes") or []) >= 5]
+    if len(candidates) < 20:
+        raise RuntimeError(f"Too few index-code candidates: {len(candidates)}")
 
     quotes, quote_meta = fetch_tencent_quotes()
+    validated = []
+    validation_failures = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+        futures = [pool.submit(validate_index_mapping, item) for item in candidates]
+        for future in concurrent.futures.as_completed(futures):
+            item, meta, error = future.result()
+            if error:
+                validation_failures.append({"industryCode": item.get("industryCode"),
+                    "l3": item.get("l3"), "swCode": item.get("swCode"), "error": error, "validation": meta})
+            else:
+                validated.append((item, meta))
+    if len(validated) < 10:
+        raise RuntimeError(f"Only {len(validated)} L3 index mappings passed official constituent validation")
+
     histories = {}
     failures = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-        futures = [pool.submit(sw_history, item) for item in industries]
+        futures = [pool.submit(sw_history, item) for item, _ in validated]
         for future in concurrent.futures.as_completed(futures):
             code, data, error = future.result()
             if data:
@@ -135,10 +181,11 @@ def main():
     if not histories:
         raise RuntimeError("No usable SW industry histories returned")
     trade_date = max(item["tradeDate"] for item in histories.values())
+    validation_by_code = {item["swCode"]: meta for item, meta in validated}
     ranked = []
     stale = 0
     low_coverage = 0
-    for item in industries:
+    for item, _ in validated:
         code = item["swCode"]
         history = histories.get(code)
         if not history:
@@ -165,12 +212,14 @@ def main():
             + breadth * 0.20
         )
         ranked.append({
+            "industryCode": item.get("industryCode"),
             "swCode": code,
             "l2": item["l2"],
             "l3": item["l3"],
             "memberCount": len(stock_codes),
             "quoteMatched": len(matched),
             "quoteCoverage": round(coverage * 100, 2),
+            "indexComponentValidation": validation_by_code.get(code),
             "upCount": up_count,
             "breadth": round(breadth, 2),
             "change5d": round(history["change5d"], 2),
@@ -181,13 +230,13 @@ def main():
         })
     ranked.sort(key=lambda x: x["score"], reverse=True)
     if len(ranked) < 10:
-        raise RuntimeError(f"Only {len(ranked)} industries passed freshness and coverage checks")
+        raise RuntimeError(f"Only {len(ranked)} industries passed freshness and quote coverage checks")
 
     payload = {
         "schemaVersion": 1,
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "tradeDate": trade_date,
-        "source": "申万研究站官方三级行业历史行情 + 腾讯财经全市场个股涨跌幅",
+        "source": "申万研究站官方三级行业历史行情 + 官方成分股交叉核验 + 腾讯财经个股涨跌幅",
         "formula": {
             "change5d": 0.10,
             "change20d": 0.35,
@@ -197,6 +246,9 @@ def main():
         },
         "coverage": {
             "mappedIndustries": len(industries),
+            "indexCodeCandidates": len(candidates),
+            "officialComponentValidated": len(validated),
+            "componentValidationFailed": len(validation_failures),
             "historyReturned": len(histories),
             "historyFailed": len(failures),
             "staleExcluded": stale,
@@ -204,18 +256,20 @@ def main():
             "rankedIndustries": len(ranked),
             **quote_meta,
         },
+        "validationFailures": validation_failures,
         "failures": failures,
         "industries": ranked,
         "top10": ranked[:10],
     }
     temp = OUT_FILE.with_suffix(".json.tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\\n", encoding="utf-8")
     temp.replace(OUT_FILE)
     print(json.dumps({
         "tradeDate": trade_date,
         "coverage": payload["coverage"],
         "top10": ranked[:10],
-        "failureSamples": failures[:12],
+        "validationFailureSamples": validation_failures[:12],
+        "historyFailureSamples": failures[:12],
     }, ensure_ascii=False, indent=2))
 
 
