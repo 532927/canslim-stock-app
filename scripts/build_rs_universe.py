@@ -186,7 +186,7 @@ def main():
     print(json.dumps({
         "asOf": output["asOf"], "sourceTotal": source_total,
         "candidateCount": len(universe), "sampleCount": len(ranked),
-        "failureCount": len(failures), "coverage": output["coverage"],
+        "failureCount": len(failures), "coverage": output["coverage"], "failureExamples": failures[:10],
         "sample": sorted(ranked, key=lambda x: x["rating"], reverse=True)[:5],
         "output": args.output
     }, ensure_ascii=False, indent=2), flush=True)
