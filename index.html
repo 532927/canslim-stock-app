@@ -162,6 +162,21 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 
 <section class="panel">
+
+<section class="panel" id="canSlimScorePanel">
+<strong>CAN SLIM · 七维综合评分</strong>
+<p class="notice">按当前个股逐项汇总C/A/S/L/I/N/M。只有数据明确且达到规则才计为通过；失败与未知分开统计。</p>
+<div class="grid" id="canSlimScoreGrid" style="margin-top:10px"></div>
+<p class="status" id="canSlimScoreSummary">选择个股并完成分析后生成七维评分。</p>
+</section>
+<section class="panel" id="marketScanPanel">
+<strong>全市场候选扫描 · 观察名单</strong>
+<p class="notice">第一阶段使用官方申万成分映射与已验证三级行业景气前十构建候选池；尚未逐股验证的财报、机构持仓等项目不会伪装成通过。</p>
+<div class="search"><button id="runMarketCandidateScan" type="button" style="flex:1">扫描强势行业候选</button><button id="addCurrentToWatchlist" type="button">加入当前个股</button></div>
+<div class="metric" style="margin-top:10px"><span class="muted">扫描状态</span><b id="marketScanStatus">等待扫描</b><span class="muted" id="marketScanDetail">观察名单保存在本机。</span></div>
+<div id="marketScanList" style="margin-top:10px"></div>
+<div style="margin-top:12px;border-top:1px solid #263b57;padding-top:10px"><strong>我的观察名单</strong><div id="watchlistView" style="margin-top:8px" class="notice">尚未添加股票。</div></div>
+</section>
 <strong>CAN SLIM 核心筛选框架</strong>
 <div class="grid" style="margin-top:11px">
 <div class="metric"><span class="muted">C · 当季盈利</span><b>≥ 25%</b><span class="muted">剔除一次性收入</span></div>
@@ -177,6 +192,24 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <footer>个人研究用途 · 不构成投资建议 · 行情可能延迟或缺失</footer>
 <script>
 const $=id=>document.getElementById(id);
+const canSlimDimensionState={C:null,A:null,S:null,L:null,I:null,N:null,M:null};
+const canSlimDimensionNames={C:"C · 当季盈利",A:"A · 年度盈利",S:"S · 流通市值",L:"L · 行业领导力",I:"I · 机构持仓",N:"N · 新高/新变化",M:"M · 大盘环境"};
+function setCanSlimDimension(key,passed,detail){
+ if(!Object.prototype.hasOwnProperty.call(canSlimDimensionState,key))return;
+ canSlimDimensionState[key]={passed:passed===true?true:passed===false?false:null,detail:String(detail||"")};renderCanSlimScore();
+}
+function renderCanSlimScore(){
+ const grid=$("canSlimScoreGrid");if(!grid)return;
+ const keys=Object.keys(canSlimDimensionState),passed=keys.filter(k=>canSlimDimensionState[k]?.passed===true).length,failed=keys.filter(k=>canSlimDimensionState[k]?.passed===false).length,unknown=keys.length-passed-failed;
+ grid.innerHTML=keys.map(k=>{const v=canSlimDimensionState[k],label=v?(v.passed===true?"通过":v.passed===false?"未通过":"未知"):"待分析",color=v?.passed===true?"#35c99a":v?.passed===false?"#f07878":"#f0c36b";return '<div class="metric"><span class="muted">'+canSlimDimensionNames[k]+'</span><b style="color:'+color+'">'+label+'</b><span class="muted">'+(v?.detail||"等待可靠数据")+'</span></div>'}).join("");
+ $("canSlimScoreSummary").textContent="当前个股："+passed+"/7项通过 · "+failed+"项未通过 · "+unknown+"项未知。未知不计为通过；综合结果不是买入信号。";
+}
+const WATCHLIST_KEY="canslim-watchlist-v1";
+function readWatchlist(){try{const a=JSON.parse(localStorage.getItem(WATCHLIST_KEY)||"[]");return Array.isArray(a)?[...new Set(a.filter(x=>/^\d{6}$/.test(String(x))))].slice(0,100):[]}catch(e){return[]}}
+function saveWatchlist(a){try{localStorage.setItem(WATCHLIST_KEY,JSON.stringify([...new Set(a)].slice(0,100)))}catch(e){}renderWatchlist()}
+function addWatchlistCode(code){code=String(code||"").trim();if(!/^\d{6}$/.test(code))return;const a=readWatchlist();if(!a.includes(code))a.unshift(code);saveWatchlist(a)}
+function renderWatchlist(){const box=$("watchlistView");if(!box)return;const codes=readWatchlist();box.innerHTML=codes.length?codes.map(code=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #263b57"><b>'+code+'</b><span><button type="button" data-watch-open="'+code+'" style="min-height:30px;padding:0 9px">分析</button> <button type="button" data-watch-remove="'+code+'" style="min-height:30px;padding:0 9px;background:#34445d">移除</button></span></div>').join(""):"尚未添加股票。"}
+
 let currentCode="",currentSecid="",currentName="",period="day",bars=[],viewCount=60,viewStart=0;
 const chartViews={day:null,week:null};
 let chartDrag=null;
@@ -596,6 +629,7 @@ function renderMarketSignals(){
  }).join("");
  const ready=signals.filter(x=>x.ready),strong=ready.filter(x=>x.bullish).length;
  $("marketSignalSummary").textContent=ready.length<2?"市场趋势数据尚不完整，暂不生成M结论。":strong===2?"M：两个主要指数均在20日均线上方，且MA20向上，市场环境偏强。":strong===1?"M：沪深300与中证500走势出现分化，市场环境中性，精选个股并控制风险。":"M：两个主要指数均未同时满足价格站上MA20且MA20向上，市场环境偏弱。";
+ setCanSlimDimension("M",ready.length<2?null:strong===2,ready.length<2?"沪深300或中证500日线数据不足。":$("marketSignalSummary").textContent);
 }
 enableMarketPan();
 const marketDailyData={};
@@ -645,6 +679,7 @@ function updateNSignal(){
  if(latest.close>priorHigh){node.textContent="收盘突破前期高点";detail.textContent="较此前"+(period==="day"?"约252个交易日":"52周")+"最高价高 "+distance.toFixed(2)+"%"}
  else if(distance>=-5){node.textContent="接近52周高点";detail.textContent="距此前高点 "+Math.abs(distance).toFixed(2)+"%，进入5%范围"}
  else{node.textContent="暂未接近新高";detail.textContent="距此前高点 "+Math.abs(distance).toFixed(2)+"%"}
+ setCanSlimDimension("N",distance>=-5,"距此前约一年高点 "+Math.abs(distance).toFixed(2)+"%；公告催化剂仍需核实。");
 }
 async function analyzeSupply(code){
  code=String(code||$("supplyCode").value||currentCode).trim();
@@ -663,11 +698,13 @@ async function analyzeSupply(code){
   if(fields.length<46||!Number.isFinite(yi)||yi<=0||yi>1e7)throw new Error("腾讯行情未返回有效流通市值字段（第45项）");
   const pass=yi>=30&&yi<=300;
   $("sSignal").textContent=pass?"符合 S":"不符合 S";
+  setCanSlimDimension("S",pass,"流通市值 "+yi.toFixed(2)+"亿元；标准30亿～300亿元。");
   $("sSignal").style.color=pass?"#35c99a":"#f07878";
   $("sDetail").textContent=name+" · 流通市值 "+yi.toFixed(2)+"亿元（腾讯财经）";
   $("nsStatus").textContent="S数据读取成功；来源：腾讯财经直连接口，流通市值单位为亿元。标准：30亿～300亿元。";
  }catch(e){
   $("sSignal").textContent="无法判断";$("sSignal").style.color="#f0c36b";
+  setCanSlimDimension("S",null,e.message||"流通市值读取失败");
   $("sDetail").textContent=e.message||"接口读取失败";
   $("nsStatus").textContent="S读取失败："+(e.message||"网络异常")+"；本次未使用免费中转，稍后可重试。";
  }
@@ -837,6 +874,8 @@ function renderFundamentalResult(result,code){
  if(aLatest&&aPrevious)aDetail=aPrevious.year+"年 "+formatGrowth(aPrevious.growth)+"；"+aLatest.year+"年 "+formatGrowth(aLatest.growth);
  const aLabel=!aLatest||!aPrevious?"数据不足":aPass?"符合 A":"未达到 A";
  $("fundamentalGrid").innerHTML=card("C · 最新单季度扣非净利润",cLabel,cDetail,cPass?"#35c99a":cLabel==="未达到 C"?"#f07878":"#f0c36b")+card("A · 最近两个年度扣非净利润",aLabel,aDetail,aPass?"#35c99a":aLabel==="未达到 A"?"#f07878":"#f0c36b");
+ setCanSlimDimension("C",cLabel==="数据不足"||cLabel==="无法判断"?null:cPass,cDetail);
+ setCanSlimDimension("A",aLabel==="数据不足"?null:aPass,aDetail);
  $("fundamentalStatus").textContent=code+" · 财报数据读取成功；C与A分别判断，不合并成买入信号。";
  const rows=[];
  if(c)rows.push("C比较：本期 "+formatProfitYi(c.current)+"，上年同期 "+formatProfitYi(c.previous)+"。");
@@ -1041,13 +1080,15 @@ async function calculateIndustryRsRanking(){
    const complete=scored.length>=minCoverage&&failed.length<=allowedFailures&&scored.some(x=>x.code===targetCode);
    if(!complete){
     const staleNote=staleCount>0?"；已剔除 "+staleCount+" 家超过14天的过期成分行情":"";
+    setCanSlimDimension("L",null,"行业行情覆盖不足或日期不一致，暂不判定。");
     result.innerHTML="<b>无法生成行业排名</b><div class=\"muted\">完整覆盖 "+scored.length+"/"+codes.length+" 家；失败 "+failed.length+" 家"+staleNote+"。为避免部分样本误导，不显示前二/前三结论。</div><div class=\"muted\">可稍后重试；已成功读取的个股历史数据会缓存24小时。</div>";return;
    }
    scored.sort((a,b)=>b.score-a.score);
    const rank=scored.findIndex(x=>x.code===targetCode)+1,currentRow=scored.find(x=>x.code===targetCode),percentile=rank>0&&scored.length>1?((scored.length-rank)/(scored.length-1)*100):rank===1?100:null,leaders=scored.slice(0,topN),title=useFallback?selected.l2+" · 二级行业前三":selected.l3+" · 三级行业前二";
    const lines=leaders.map((x,i)=>"<div style=\"display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #263b57\"><span>"+String(i+1)+". "+escapeIndustryText(x.code)+(x.code===targetCode?"（当前个股）":"")+"</span><b>"+(x.score*100).toFixed(2)+"%</b></div>").join("");
+   setCanSlimDimension("L",rank>0&&rank<=topN,title+" · 当前个股第 "+rank+"/"+scored.length+" 名；行业前"+topN+"规则。");
    result.innerHTML="<b>"+title+" · "+(rank>0?"当前个股第 "+rank+"/"+scored.length+" 名":"当前个股未在行业成分名单中")+"</b><div class=\"muted\">当前个股12个月加权RS："+(currentRow?(currentRow.score*100).toFixed(2)+"%":"未进入成分名单")+(percentile!==null?" · 行业内相对分位 "+percentile.toFixed(1)+"%":"")+"</div><div class=\"muted\">RS新鲜行情 "+scored.length+"/"+codes.length+" 家"+(staleCount?" · 已剔除过期 "+staleCount+" 家":"")+" · 覆盖率 "+(scored.length/codes.length*100).toFixed(1)+"% · 最新行情日期 "+escapeIndustryText(new Date(maxDate).toISOString().slice(0,10))+" · 12个月加权表现 · 请求失败 "+failed.length+" 家（允许上限 "+allowedFailures+" 家）</div>"+lines+"<div class=\"muted\">权重：最近3个月40% + 前3个月20% + 再前3个月20% + 最早3个月20%。至少85%成分行情有效、当前股票行情有效后才给出排名；过期和请求失败的成分不参与排序。</div>";
-  }catch(e){result.textContent="计算失败："+(e.message||"行业RS数据异常")}
+  }catch(e){setCanSlimDimension("L",null,e.message||"行业RS计算失败");result.textContent="计算失败："+(e.message||"行业RS数据异常")}
   finally{const b=$("calcIndustryRs");if(b)b.disabled=false}
  })().finally(()=>{industryRsPromise=null});
  return industryRsPromise;
@@ -1224,6 +1265,8 @@ async function analyzeInstitution(code){
    nationalState.html='<div class="metric"><span class="muted">国家队 / 社保养老 · '+(latest||"公开披露")+'</span><b>'+(unique.length?unique.length+"个持仓主体":"未识别到明确主体")+'</b><span class="muted">'+html+'</span><span class="muted">仅覆盖公开股东名单，未上榜不代表没有持仓</span></div>';
   }catch(e){nationalState.error=e.message||"股东接口异常";nationalState.html='<div class="metric"><span class="muted">国家队 / 社保养老</span><b>无法判断</b><span class="muted">'+nationalState.error+'</span></div>'}
   $("institutionGrid").innerHTML=fundState.html+nationalState.html+'<div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件；无可靠数据时不作判断</span></div>';
+  const institutionPresent=(fundState.ok&&/只基金/.test(fundState.html))||(/个持仓主体/.test(nationalState.html)&&!/未识别到明确主体/.test(nationalState.html));
+  setCanSlimDimension("I",!(fundState.ok||nationalState.ok)?null:institutionPresent,"公募："+(fundState.ok?fundState.date:"无法读取")+"；国家队："+(nationalState.ok?(nationalState.date||"已查询"):"无法读取")+"。公开持仓有披露滞后。");
   $("institutionStatus").textContent="公募："+(fundState.ok?"读取成功，报告期 "+fundState.date:"读取失败") +"；国家队："+(nationalState.ok?"股东披露已读取，报告期 "+(nationalState.date||"未识别"):"读取失败")+"。";
   $("institutionDetail").textContent="公募基金改为按报告期查询 RPT_MUTUAL_HOLD_DET，再按股票代码筛选；国家队读取公开前十大股东披露。两类数据分别判断，互不影响。所有持仓均为滞后披露；北向资金为可选项，不用主力资金流冒充机构持仓。";
  })().finally(()=>{institutionPromise=null});
@@ -1324,8 +1367,34 @@ stockCanvas.addEventListener("wheel",e=>{
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();viewStart=Math.max(0,Math.min(bars.length-viewCount,viewStart+Math.sign(e.deltaX)*Math.max(1,Math.round(viewCount*.12))));drawChart()}
 },{passive:false});
 $("selectedSwIndustry").addEventListener("click",e=>{if(e.target.closest("#calcIndustryRs"))calculateIndustryRsRanking()});$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("refreshIndustryStrength").addEventListener("click",()=>loadIndustryStrength());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
+$("runMarketCandidateScan").addEventListener("click",runMarketCandidateScan);
+$("addCurrentToWatchlist").addEventListener("click",()=>{if(currentCode){addWatchlistCode(currentCode);$("marketScanStatus").textContent=currentCode+" 已加入观察名单"}else $("marketScanStatus").textContent="请先搜索并选择一只股票"});
+$("marketScanList").addEventListener("click",e=>{const open=e.target.closest("[data-scan-open]"),add=e.target.closest("[data-scan-add]");if(open)selectStock(open.dataset.scanOpen,"");if(add){addWatchlistCode(add.dataset.scanAdd);add.textContent="已关注";}});
+$("watchlistView").addEventListener("click",e=>{const open=e.target.closest("[data-watch-open]"),remove=e.target.closest("[data-watch-remove]");if(open)selectStock(open.dataset.watchOpen,"");if(remove)saveWatchlist(readWatchlist().filter(x=>x!==remove.dataset.watchRemove));});
+renderCanSlimScore();renderWatchlist();
 $("search").addEventListener("click",searchStocks);$("retryMarket").addEventListener("click",()=>loadMarket());$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
+async function runMarketCandidateScan(){
+ const status=$("marketScanStatus"),detail=$("marketScanDetail"),box=$("marketScanList");
+ status.textContent="正在读取申万分类与三级行业景气榜…";box.innerHTML="";
+ try{
+  const map=await loadSwIndustryMap();if(!industryStrengthData)await loadIndustryStrength();
+  const sectors=(industryStrengthData?.industries||[]).slice(0,10);
+  if(!sectors.length)throw new Error("没有可用的官方验证三级行业景气数据；不以二级行业代替。");
+  const candidates=[],seen=new Set();
+  for(const sector of sectors){
+   const group=(map.industries||[]).find(x=>x.industryCode===sector.industryCode||(x.l3===sector.l3&&x.l2===sector.l2));
+   if(!group||!Array.isArray(group.codes))continue;
+   for(const key of group.codes){const code=String(key).slice(0,6);if(!/^\d{6}$/.test(code)||seen.has(code))continue;seen.add(code);candidates.push({code,industry:sector.l3,score:Number(sector.score),rank:sectors.indexOf(sector)+1});}
+  }
+  if(!candidates.length)throw new Error("景气前十行业没有可用成分名单。");
+  const watch=readWatchlist(),rows=candidates.slice(0,60);
+  box.innerHTML='<div class="muted">候选池 '+candidates.length+'只 · 展示前'+rows.length+'只</div>'+rows.map(x=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #263b57"><div><b>'+x.code+'</b><div class="muted">'+escapeIndustryText(x.industry)+' · 行业景气第'+x.rank+' · 分数 '+x.score.toFixed(2)+'</div></div><div style="display:flex;gap:5px"><button type="button" data-scan-open="'+x.code+'" style="min-height:32px;padding:0 9px">分析</button><button type="button" data-scan-add="'+x.code+'" style="min-height:32px;padding:0 9px;background:#34445d">'+(watch.includes(x.code)?"已关注":"关注")+'</button></div></div>').join("");
+  status.textContent="候选池生成成功 · "+candidates.length+"只";
+  detail.textContent="来源：申万官方分类映射 + 官方成分核验后的景气前十。当前是行业候选初筛，尚未完成全市场逐股财务/机构筛选。";
+ }catch(e){status.textContent="扫描失败";detail.textContent=e.message||"候选池暂不可用";}
+}
+
 let resizeTimer=null;
 window.addEventListener("resize",()=>{
  clearTimeout(resizeTimer);
