@@ -149,7 +149,12 @@ def main():
     except Exception as exc:
         result["errors"].append(f"kline: {type(exc).__name__}: {exc}")
     result["sw_industry_indexes"] = probe_industry_indexes()
-    try:\n        result["eastmoney_sw3"] = probe_eastmoney_sw3()\n    except Exception as exc:\n        result["errors"].append(f"eastmoney_sw3: {type(exc).__name__}: {exc}")\n    result["legulegu"] = probe_legulegu()\n    print(json.dumps(result, ensure_ascii=False, indent=2))
+    try:
+        result["eastmoney_sw3"] = probe_eastmoney_sw3()
+    except Exception as exc:
+        result["errors"].append(f"eastmoney_sw3: {type(exc).__name__}: {exc}")
+    result["legulegu"] = probe_legulegu()
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
     main()
