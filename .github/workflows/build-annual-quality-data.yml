@@ -13,8 +13,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: annual-financial-data
-  cancel-in-progress: true
+  group: annual-financial-data-v2
+  cancel-in-progress: false
 
 jobs:
   build:
