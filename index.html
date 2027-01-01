@@ -254,14 +254,20 @@ function renderMarketDays(rows){
  const all=parseKlineRows(rows);
  const data=all.filter(x=>Number.isFinite(x.high)&&Number.isFinite(x.low)&&Number.isFinite(x.volume)&&x.volume>0);
  const adds=[],dists=[],recentStart=Math.max(5,data.length-21);
- let volumeDays=0,addDipDays=0,addCloseDays=0,distRiseDays=0,distCloseDays=0;
+ let volumeDays=0,dipDays=0,riseDays=0,addCloseOnlyDays=0,distCloseOnlyDays=0,addDipDays=0,addCloseDays=0,distRiseDays=0,distCloseDays=0,validWindowDays=0,volumeRatioMax=0;
  for(let i=recentStart;i<data.length;i++){
   const x=data[i],prev=data[i-1];if(!prev||!Number.isFinite(x.volume)||x.volume<=0)continue;
   const base=data.slice(i-5,i).reduce((sum,v)=>sum+v.volume,0)/5;if(!(base>0))continue;
+  validWindowDays++;
   const ratio=x.volume/base,closeRet=x.close/prev.close-1,lowRet=x.low/prev.close-1,highRet=x.high/prev.close-1;
   const vol=ratio>=1.5, dip=lowRet<=-.03, addClose=closeRet<0&&closeRet>-.01;
   const rise=highRet>=.03, distClose=closeRet<.01;
+  if(ratio>volumeRatioMax)volumeRatioMax=ratio;
   if(vol)volumeDays++;
+  if(dip)dipDays++;
+  if(rise)riseDays++;
+  if(addClose)addCloseOnlyDays++;
+  if(distClose)distCloseOnlyDays++;
   if(vol&&dip)addDipDays++;
   if(vol&&dip&&addClose)addCloseDays++;
   if(vol&&rise)distRiseDays++;
@@ -276,7 +282,7 @@ function renderMarketDays(rows){
  $("distDayHint").textContent=dists.length?dists.map(x=>x.date+"（"+(x.ratio*100).toFixed(0)+"%量）").join("、"):"近21个交易日未发现";
  const line=(label,arr)=>arr.length?arr.map(x=>label+" "+x.date+" · 成交量"+(x.ratio*100).toFixed(0)+"% · 盘中"+(x.extreme*100).toFixed(2)+"% · 收盘"+(x.close*100>=0?"+":"")+(x.close*100).toFixed(2)+"%").join("<br>"):label+"：暂无符合条件的交易日";
  $("marketDayDetails").innerHTML=line("追加日",adds)+"<br>"+line("派发日",dists)+
-  "<br><span class='muted'>近21日诊断：有效日K "+data.length+" 根；放量日 "+volumeDays+" 天；放量且探底≥3% "+addDipDays+" 天；再满足收盘跌幅不足1% "+addCloseDays+" 天；放量且冲高≥3% "+distRiseDays+" 天；再满足收盘涨幅不足1% "+distCloseDays+" 天。</span>";
+  "<br><span class='muted'>近21日独立诊断：有效日K "+data.length+" 根；可比较交易日 "+validWindowDays+" 天；放量≥1.5倍 "+volumeDays+" 天（最大量比 "+volumeRatioMax.toFixed(2)+"倍）；盘中探底≥3% "+dipDays+" 天；盘中冲高≥3% "+riseDays+" 天；收盘下跌但跌幅不足1% "+addCloseOnlyDays+" 天；收盘涨幅不足1% "+distCloseOnlyDays+" 天。组合条件：放量探底 "+addDipDays+" 天、追加最终 "+addCloseDays+" 天；放量冲高 "+distRiseDays+" 天、派发最终 "+distCloseDays+" 天。</span>";
 }
 async function analyzeRS(code){
  code=String(code||currentCode||"").trim();
@@ -519,14 +525,20 @@ function calcMarketSignal(data){
 function calcIndexDaySignals(data){
  const rows=(data||[]).filter(x=>[x.close,x.high,x.low,x.volume].every(Number.isFinite)&&x.close>0&&x.volume>0);
  const adds=[],dists=[],from=Math.max(5,rows.length-21);
- let volumeDays=0,addDipDays=0,addCloseDays=0,distRiseDays=0,distCloseDays=0;
+ let volumeDays=0,dipDays=0,riseDays=0,addCloseOnlyDays=0,distCloseOnlyDays=0,addDipDays=0,addCloseDays=0,distRiseDays=0,distCloseDays=0,validWindowDays=0,volumeRatioMax=0;
  for(let i=from;i<rows.length;i++){
   const x=rows[i],prev=rows[i-1];if(!prev||prev.close<=0)continue;
   const avg=rows.slice(i-5,i).reduce((sum,v)=>sum+v.volume,0)/5;if(!(avg>0))continue;
+  validWindowDays++;
   const vr=x.volume/avg,closeRet=x.close/prev.close-1,lowRet=x.low/prev.close-1,highRet=x.high/prev.close-1;
   const vol=vr>=1.5,dip=lowRet<=-.03,addClose=closeRet<0&&closeRet>-.01;
   const rise=highRet>=.03,distClose=closeRet<.01;
+  if(vr>volumeRatioMax)volumeRatioMax=vr;
   if(vol)volumeDays++;
+  if(dip)dipDays++;
+  if(rise)riseDays++;
+  if(addClose)addCloseOnlyDays++;
+  if(distClose)distCloseOnlyDays++;
   if(vol&&dip)addDipDays++;
   if(vol&&dip&&addClose)addCloseDays++;
   if(vol&&rise)distRiseDays++;
@@ -534,7 +546,7 @@ function calcIndexDaySignals(data){
   if(vol&&dip&&addClose)adds.push({date:x.date,vr});
   if(vol&&rise&&distClose)dists.push({date:x.date,vr});
  }
- return {adds,dists,diagnostic:{valid:rows.length,volumeDays,addDipDays,addCloseDays,distRiseDays,distCloseDays}};
+ return {adds,dists,diagnostic:{valid:rows.length,validWindowDays,volumeDays,dipDays,riseDays,addCloseOnlyDays,distCloseOnlyDays,addDipDays,addCloseDays,distRiseDays,distCloseDays,volumeRatioMax}};
 }
 function renderMarketDaySignals(){
  const configs=[["hs300Chart","hs300DaySignals","hs300DayDetail"],["zz500Chart","zz500DaySignals","zz500DayDetail"],["shChart","shDaySignals","shDayDetail"]];
@@ -544,7 +556,7 @@ function renderMarketDaySignals(){
   const {adds,dists,diagnostic:z}=calcIndexDaySignals(data);
   $(countId).textContent=adds.length+" 追加 / "+dists.length+" 派发";
   const fmt=a=>a.length?a.map(x=>x.date+"（"+(x.vr*100).toFixed(0)+"%量）").join("、"):"无";
-  $(detailId).textContent="追加："+fmt(adds)+"；派发："+fmt(dists)+"；诊断：有效日K "+z.valid+"根，放量 "+z.volumeDays+"天，放量探底 "+z.addDipDays+"天，追加收盘条件 "+z.addCloseDays+"天，放量冲高 "+z.distRiseDays+"天，派发收盘条件 "+z.distCloseDays+"天。";
+  $(detailId).textContent="追加："+fmt(adds)+"；派发："+fmt(dists)+"；独立诊断：有效日K "+z.valid+"根，可比较 "+z.validWindowDays+"天，放量≥1.5倍 "+z.volumeDays+"天（最大量比 "+z.volumeRatioMax.toFixed(2)+"倍），探底≥3% "+z.dipDays+"天，冲高≥3% "+z.riseDays+"天，收盘下跌不足1% "+z.addCloseOnlyDays+"天，收盘涨幅不足1% "+z.distCloseOnlyDays+"天；组合：放量探底 "+z.addDipDays+"天/追加 "+z.addCloseDays+"天，放量冲高 "+z.distRiseDays+"天/派发 "+z.distCloseDays+"天。";
  }
 }
 function renderMarketSignals(){
