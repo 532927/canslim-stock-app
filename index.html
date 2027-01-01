@@ -931,7 +931,7 @@ function renderSelectedSwIndustry(){
  const box=$("selectedSwIndustry");
  if(!currentCode){box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">先搜索并选择一只个股。</span>";return}
  if(!swIndustryMap){box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">正在读取官方行业分类映射…</span>";return}
- const symbol=tencentSymbol(currentCode)+ (tencentSymbol(currentCode).startsWith("sh")?".SH":".SZ");
+ const symbol=String(currentCode).padStart(6,"0")+(String(currentCode).startsWith("6")?".SH":String(currentCode).startsWith("9")?".SH":".SZ");
  const info=swIndustryMap.stocks?.[symbol];
  if(!info){box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">官方分类文件中未找到 "+escapeIndustryText(currentCode)+"，不猜测行业归属。</span>";return}
  const group=(swIndustryMap.industries||[]).find(x=>x.l2===info.l2&&x.l3===info.l3);
