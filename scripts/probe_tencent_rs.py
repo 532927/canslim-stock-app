@@ -219,6 +219,25 @@ def sw_api_json(path, params):
     with urllib.request.urlopen(req, timeout=30, context=context) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace")), url
 
+
+def probe_sw_index_list():
+    out = []
+    for index_type in ("三级行业", "二级行业", "一级行业"):
+        try:
+            obj, url = sw_api_json("index_publish/current/", {
+                "page": "1", "page_size": "500", "indextype": index_type
+            })
+            node = obj.get("data") or {}
+            rows = node.get("results") or []
+            out.append({
+                "type": index_type, "url": url, "count": node.get("count"),
+                "rows": len(rows), "sample": rows[:8],
+                "last": rows[-3:] if rows else [],
+            })
+        except Exception as exc:
+            out.append({"type": index_type, "error": f"{type(exc).__name__}: {exc}"})
+    return out
+
 def probe_sw_direct_api():
     out = []
     for code in ("850111", "850113", "850122", "850142", "801016"):
@@ -249,7 +268,7 @@ def probe_sw_direct_api():
     return out
 
 def main():
-    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "sw_official": [], "ths_industry": [], "ths_api_assets": [], "sw_frontend_assets": None, "sw_direct_api": [], "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "sw_official": [], "ths_industry": [], "ths_api_assets": [], "sw_frontend_assets": None, "sw_direct_api": [], "sw_index_list": [], "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
@@ -274,6 +293,7 @@ def main():
     result["ths_api_assets"] = probe_ths_api_assets()
     result["sw_frontend_assets"] = probe_sw_frontend_assets()
     result["sw_direct_api"] = probe_sw_direct_api()
+    result["sw_index_list"] = probe_sw_index_list()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
