@@ -10,7 +10,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "financial_source_probe.json"
-STOCKS = {"600519": "600519.SH", "000538": "000538.SZ"}
+STOCKS = {
+    "000333": "000333.SZ", "000063": "000063.SZ", "000157": "000157.SZ",
+    "000858": "000858.SZ", "002594": "002594.SZ", "300750": "300750.SZ",
+    "600900": "600900.SH", "601318": "601318.SH", "600036": "600036.SH",
+    "600030": "600030.SH", "600276": "600276.SH", "000538": "000538.SZ",
+    "600519": "600519.SH", "601899": "601899.SH", "600309": "600309.SH",
+    "000001": "000001.SZ", "601012": "601012.SH", "002415": "002415.SZ",
+    "600585": "600585.SH", "600660": "600660.SH",
+}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
 HEADERS = {"User-Agent": UA, "Accept": "application/json,text/plain,*/*"}
 REPORTS = {
