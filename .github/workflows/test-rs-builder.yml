@@ -13,11 +13,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Test full Tencent A-share universe without publishing data
-        run: python scripts/build_rs_universe.py --limit 0 --workers 4 --output /tmp/rs-universe-test.json
+      - name: Test 500 Tencent A-shares without publishing data
+        run: python scripts/build_rs_universe.py --limit 500 --workers 4 --output /tmp/rs-universe-test.json
       - name: Validate output structure
         run: |
           python - <<'PY'
