@@ -9,7 +9,6 @@ import argparse
 import concurrent.futures
 import json
 import math
-import random
 import re
 import threading
 import time
@@ -78,9 +77,9 @@ def fetch_kline(stock, count=260):
     })
     url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?" + params
     last_error = None
-    for attempt in range(3):
+    for attempt in range(2):
         try:
-            raw = get_bytes(url, timeout=12).decode("utf-8", errors="replace")
+            raw = get_bytes(url, timeout=8).decode("utf-8", errors="replace")
             body = raw[raw.find("=") + 1:] if "=" in raw else raw
             obj = json.loads(body)
             node = (obj.get("data") or {}).get(symbol) or {}
@@ -112,7 +111,8 @@ def fetch_kline(stock, count=260):
                     "weighted": round(weighted, 8), "bars": len(parsed)}
         except Exception as exc:
             last_error = exc
-            time.sleep((0.4 * (2 ** attempt)) + random.random() * 0.2)
+            if attempt == 0:
+                time.sleep(0.25)
     return {"error": str(last_error), "symbol": symbol}
 
 def percentile_ratings(rows):
@@ -149,6 +149,7 @@ def main():
     print(f"腾讯股票列表总数={source_total}；剔除ST/非普通A股后候选={len(universe)}；本次请求={len(universe)}", flush=True)
 
     results, failures = [], []
+    started = time.monotonic()
     # Bounded parallelism avoids overwhelming Tencent and keeps diagnostics responsive.
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 4))) as pool:
         futures = {pool.submit(fetch_kline, item): item for item in universe}
@@ -163,7 +164,10 @@ def main():
             except Exception as exc:
                 failures.append({"symbol": item["symbol"], "error": str(exc)})
             if done % 10 == 0 or done == len(universe):
-                print(f"进度 {done}/{len(universe)}；有效={len(results)}；失败/历史不足={len(failures)}", flush=True)
+                elapsed = time.monotonic() - started
+                rate = done / elapsed if elapsed > 0 else 0
+                eta = (len(universe) - done) / rate if rate > 0 else 0
+                print(f"进度 {done}/{len(universe)}；有效={len(results)}；失败/历史不足={len(failures)}；已用时={elapsed:.0f}s；预计剩余={eta:.0f}s", flush=True)
 
     if not results:
         raise RuntimeError("没有取得有效历史K线，拒绝生成RS评级")
