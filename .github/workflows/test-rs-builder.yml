@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test 20 Tencent A-share histories without publishing data
-        run: python scripts/build_rs_universe.py --limit 20 --workers 3 --output /tmp/rs-universe-test.json
+        run: python scripts/build_rs_universe.py --limit 100 --workers 3 --output /tmp/rs-universe-test.json
       - name: Validate output structure
         run: |
           python - <<'PY'
