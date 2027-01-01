@@ -46,7 +46,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:22px 0}
 <script>
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("chart").textContent=b.dataset.period+" 图表视图：等待真实行情数据接口"}));
-document.getElementById("search").addEventListener("click",()=>{const code=document.getElementById("code").value.trim();document.getElementById("selection").textContent=/^\\d{6}$/.test(code)?"已选择股票代码："+code+"（行情接口尚未接入）":"请输入6位A股股票代码";});
+document.getElementById("search").addEventListener("click",()=>{const code=document.getElementById("code").value.trim();document.getElementById("selection").textContent=/^\d{6}$/.test(code)?"已选择股票代码："+code+"（行情接口尚未接入）":"请输入6位A股股票代码";});
 </script>
 </body>
 </html>
