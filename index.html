@@ -201,6 +201,7 @@ async function searchStocks(){
   const items=getStockItems("v_hint="+JSON.stringify(String(hint))).slice(0,10);
   if(!items.length)throw new Error("腾讯财经没有找到匹配的A股，请换个关键词或直接输入6位代码");
   renderSearchItems(items);
+  if(items.length===1){currentCode=items[0].code;currentName=items[0].name;currentSecid=tencentSymbol(items[0].code);$("code").value=items[0].name+" ("+items[0].code+")";box.classList.remove("show");loadKline()}
  }catch(e){box.innerHTML='<div class="search-result"></div>';box.firstChild.textContent="腾讯搜索失败："+(e.name==="AbortError"?"连接超时":e.message||"网络异常");$("status").textContent=box.firstChild.textContent}
  finally{$("search").disabled=false}
 }
@@ -485,6 +486,7 @@ async function loadKline(){
   $("status").textContent="行情获取成功。成交量单位及复权口径以数据源为准。";
   refreshQuotes();
   $("fundamentalCode").value=code;analyzeFundamentals(code);
+  $("institutionCode").value=code;analyzeInstitution(code);
  }catch(e){
   const cached=readLocalData("stock-"+code+"-"+period);
   if(cached){
@@ -679,7 +681,12 @@ async function analyzeInstitution(code){
    let json;
    try{const r=await fetch(url,{headers:{"Accept":"application/json, text/plain, */*"}});if(!r.ok)throw new Error("东方财富HTTP "+r.status);json=await r.json()}
    catch(e){const r=await fetchThroughFreeProxy(url,16000);json=await r.json()}
-   const rows=json?.result?.data||json?.data?.data||[];
+   let rows=json?.result?.data||json?.data?.data||[];
+   if(!Array.isArray(rows)||!rows.length){
+    const altFilter='(SECUCODE="'+code+(/^(6|5|9)/.test(code)?".SH":".SZ")+'")';
+    const altUrl="https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(altFilter)+"&pageNumber=1&pageSize=500&sortTypes=-1&sortColumns=REPORT_DATE&source=WEB&client=WEB";
+    const alt=await fetchThroughFreeProxy(altUrl,16000);const altJson=await alt.json();rows=altJson?.result?.data||altJson?.data?.data||[];
+   }
    let nationalRows=[],nationalErrors=[];
    const secuCode=code+(code.startsWith("6")?".SH":".SZ");
    for(const reportName of ["RPT_F10_EH_FREEHOLDERS","RPT_F10_EH_HOLDERS"]){
