@@ -106,7 +106,7 @@ def main():
             _, l2, l3 = code_map[industry_code]
             sw_index_code = crosswalk.get(industry_code, "")
             symbol = ticker(code)
-            if not symbol or not sw_index_code or not l2 or not l3:
+            if not symbol or not l2 or not l3:
                 continue
             industries[(industry_code, sw_index_code, l2, l3)].add(symbol)
             stocks[symbol] = {"l2": l2, "l3": l3}
