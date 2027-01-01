@@ -1,0 +1,11 @@
+{
+  "name": "CAN SLIM A股选股助手",
+  "short_name": "CAN SLIM",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d1320",
+  "theme_color": "#10151f",
+  "lang": "zh-CN",
+  "description": "A-share CAN SLIM stock research app"
+}
