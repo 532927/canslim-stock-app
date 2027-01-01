@@ -924,20 +924,80 @@ function renderLeaderIndustry(level2,fromCache=false){
  const stamp=new Date().toLocaleString("zh-CN");
  $("leaderIndustryStatus").textContent=(fromCache?"实时接口暂不可用，显示本地缓存（可能滞后）":"腾讯财经二级行业排行读取成功")+" · "+stamp+" · 申万二级 "+level2.length+"个。";
  renderSelectedSwIndustry();
- $("leaderIndustryDetail").textContent="二级行业强度分：近5日10% + 近20日35% + 近60日35% + 上涨家数占比20%，各项按同级行业横向百分位换算；缺失字段不补造。三级分类来自申万研究站官方分类文件，按股票最新计入日期确定。行业内前二排名尚未启用，待下一步完成成员历史行情覆盖与排名验证。";
+ $("leaderIndustryDetail").textContent="二级行业强度分：近5日10% + 近20日35% + 近60日35% + 上涨家数占比20%，各项按同级行业横向百分位换算；缺失字段不补造。三级分类来自申万研究站官方分类文件，按股票最新计入日期确定。三级行业内RS排名已启用：按过去12个月四段加权表现计算，三级行业前二；不足5家时按二级行业前三回退。若完整行情覆盖不足，则不生成排名。";
 }
 let swIndustryMap=null,swIndustryMapPromise=null;
+let industryRsPromise=null;
+function industryTencentSymbol(stockKey){
+ const parts=String(stockKey||"").split("."),code=parts[0]||"";
+ const market=parts[1]||(/^(6|9)/.test(code)?"SH":"SZ");
+ return (market==="SH"?"sh":market==="BJ"?"bj":"sz")+code;
+}
+function calcTwelveMonthWeightedRs(rows){
+ const data=(rows||[]).map(row=>{const p=String(row).split(",");return {date:p[0],close:Number(p[2])}}).filter(x=>x.date&&Number.isFinite(x.close)&&x.close>0);
+ if(data.length<253)return null;
+ const n=data.length-1,idx=[n,n-63,n-126,n-189,n-252],returns=[];
+ for(let i=0;i<4;i++){const a=data[idx[i+1]]?.close,b=data[idx[i]]?.close;if(!(a>0&&b>0))return null;returns.push(b/a-1)}
+ const score=returns[0]*.4+returns[1]*.2+returns[2]*.2+returns[3]*.2;
+ return Number.isFinite(score)?{score,latestDate:data[n].date,bars:data.length}:null;
+}
+async function calculateIndustryRsRanking(){
+ if(industryRsPromise)return industryRsPromise;
+ const targetCode=String(currentCode||"");
+ if(!/^\\d{6}$/.test(targetCode)){$("industryRsResult").textContent="请先搜索并选择一只股票。";return}
+ industryRsPromise=(async()=>{
+  const result=$("industryRsResult"),button=$("calcIndustryRs");if(button)button.disabled=true;
+  try{
+   const map=await loadSwIndustryMap(),key=targetCode+(/^(4|8|92)/.test(targetCode)?".BJ":(/^(6|9)/.test(targetCode)?".SH":".SZ")),selected=map.stocks?.[key];
+   if(!selected)throw new Error("官方分类映射中没有找到当前股票，不能确定所属行业。");
+   const group=(map.industries||[]).find(x=>x.l2===selected.l2&&x.l3===selected.l3);
+   if(!group)throw new Error("没有找到当前股票对应的三级行业成分表。");
+   const useFallback=Number(group.count??group.codes?.length??0)<5;
+   const peers=useFallback?(map.industries||[]).filter(x=>x.l2===selected.l2).flatMap(x=>Array.isArray(x.codes)?x.codes:[]):(Array.isArray(group.codes)?group.codes:[]);
+   const codes=[...new Set(peers.map(String).filter(x=>/^\\d{6}\\.(SH|SZ|BJ)$/.test(x)))];
+   if(!codes.length)throw new Error("行业成分列表为空，无法计算排名。");
+   const topN=useFallback?3:2,scored=[],failed=[];
+   result.textContent="准备计算："+(useFallback?selected.l2+"（二级行业前三回退）":selected.l3+"（三级行业前二）")+"，共 "+codes.length+" 家成分股。首次计算需要逐只读取历史K线，请保持页面打开。";
+   let consecutiveErrors=0;
+   for(let i=0;i<codes.length;i++){
+    const stockKey=codes[i],code=stockKey.slice(0,6),cacheKey="sw-rs-peer-"+code,cached=readLocalData(cacheKey,24*60*60*1000);
+    if(cached?.data?.score!==undefined&&cached.data.latestDate){scored.push({stockKey,code,...cached.data,cached:true});consecutiveErrors=0}
+    else{
+     try{
+      const rows=await fetchTencentKline(industryTencentSymbol(stockKey),"day",320),rs=calcTwelveMonthWeightedRs(rows);
+      if(!rs)throw new Error("历史K线不足253根或收盘价无效");
+      saveLocalData(cacheKey,rs);scored.push({stockKey,code,...rs,cached:false});consecutiveErrors=0;
+     }catch(e){failed.push({stockKey,error:e.message||"历史行情读取失败"});consecutiveErrors++}
+    }
+    result.textContent="行业RS计算中："+(i+1)+"/"+codes.length+" · 有效 "+scored.length+" · 失败 "+failed.length+"。"+(consecutiveErrors>=3?"连续请求失败，已停止继续请求以避免触发接口限流。":"");
+    if(consecutiveErrors>=3)break;
+   }
+   const dates=scored.map(x=>Date.parse(x.latestDate)).filter(Number.isFinite),maxDate=dates.length?Math.max(...dates):0,minDate=dates.length?Math.min(...dates):0,staleDays=maxDate&&minDate?(maxDate-minDate)/86400000:0;
+   const complete=scored.length===codes.length&&failed.length===0&&staleDays<=14;
+   if(!complete){
+    const staleNote=staleDays>14?"；成分股最新K线日期跨度 "+Math.ceil(staleDays)+" 天，存在过期行情":"";
+    result.innerHTML="<b>无法生成行业排名</b><div class=\"muted\">完整覆盖 "+scored.length+"/"+codes.length+" 家；失败 "+failed.length+" 家"+staleNote+"。为避免部分样本误导，不显示前二/前三结论。</div><div class=\"muted\">可稍后重试；已成功读取的个股历史数据会缓存24小时。</div>";return;
+   }
+   scored.sort((a,b)=>b.score-a.score);
+   const rank=scored.findIndex(x=>x.code===targetCode)+1,leaders=scored.slice(0,topN),title=useFallback?selected.l2+" · 二级行业前三":selected.l3+" · 三级行业前二";
+   const lines=leaders.map((x,i)=>"<div style=\"display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #263b57\"><span>"+String(i+1)+". "+escapeIndustryText(x.code)+(x.code===targetCode?"（当前个股）":"")+"</span><b>"+(x.score*100).toFixed(2)+"%</b></div>").join("");
+   result.innerHTML="<b>"+title+" · "+(rank>0?"当前个股第 "+rank+"/"+codes.length+" 名":"当前个股未在行业成分名单中")+"</b><div class=\"muted\">RS完整覆盖 "+scored.length+"/"+codes.length+" 家 · 最新行情日期 "+escapeIndustryText(new Date(maxDate).toISOString().slice(0,10))+" · 12个月加权表现</div>"+lines+"<div class=\"muted\">权重：最近3个月40% + 前3个月20% + 再前3个月20% + 最早3个月20%。全部成分股均有足够历史K线后才给出排名。</div>";
+  }catch(e){result.textContent="计算失败："+(e.message||"行业RS数据异常")}
+  finally{const b=$("calcIndustryRs");if(b)b.disabled=false}
+ })().finally(()=>{industryRsPromise=null});
+ return industryRsPromise;
+}
 function renderSelectedSwIndustry(){
  const box=$("selectedSwIndustry");
  if(!currentCode){box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">先搜索并选择一只个股。</span>";return}
  if(!swIndustryMap){box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">正在读取官方行业分类映射…</span>";return}
- const symbol=String(currentCode).padStart(6,"0")+(String(currentCode).startsWith("6")?".SH":String(currentCode).startsWith("9")?".SH":".SZ");
+ const symbol=String(currentCode).padStart(6,"0")+(/^(4|8|92)/.test(String(currentCode))?".BJ":(/^(6|9)/.test(String(currentCode))?".SH":".SZ"));
  const info=swIndustryMap.stocks?.[symbol];
  if(!info){box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">官方分类文件中未找到 "+escapeIndustryText(currentCode)+"，不猜测行业归属。</span>";return}
  const group=(swIndustryMap.industries||[]).find(x=>x.l2===info.l2&&x.l3===info.l3);
  const count=Number(group?.count??group?.codes?.length??0);
  const fallback=count>0&&count<5;
- box.innerHTML="<b>当前个股申万三级归属</b><span>"+escapeIndustryText(info.l2)+" → "+escapeIndustryText(info.l3)+"</span><span class=\"muted\">三级成分股："+(count||"无法判断")+"家 · "+(fallback?"不足5家，按所属二级行业前三回退":"满足5家门槛，适用三级行业前二规则")+"</span><span class=\"muted\">分类数据更新："+escapeIndustryText(swIndustryMap.updatedAt||"未知")+" · 官方映射覆盖 "+Number(swIndustryMap.stockCount||0)+"只A股</span>";
+ box.innerHTML="<b>当前个股申万三级归属</b><span>"+escapeIndustryText(info.l2)+" → "+escapeIndustryText(info.l3)+"</span><span class=\"muted\">三级成分股："+(count||"无法判断")+"家 · "+(fallback?"不足5家，按所属二级行业前三回退":"满足5家门槛，适用三级行业前二规则")+"</span><span class=\"muted\">分类数据更新："+escapeIndustryText(swIndustryMap.updatedAt||"未知")+" · 官方映射覆盖 "+Number(swIndustryMap.stockCount||0)+"只A股</span><button id=\"calcIndustryRs\" type=\"button\" style=\"width:100%;margin-top:10px\">计算完整行业 RS 排名</button><div id=\"industryRsResult\" class=\"notice\" style=\"margin-top:9px\">按12个月加权RS对行业全部成分股排名；完整覆盖后才显示结果。</div>";
 }
 async function loadSwIndustryMap(){
  if(swIndustryMap)return swIndustryMap;
@@ -1154,7 +1214,7 @@ stockCanvas.addEventListener("wheel",e=>{
  if(!bars.length)return;
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();viewStart=Math.max(0,Math.min(bars.length-viewCount,viewStart+Math.sign(e.deltaX)*Math.max(1,Math.round(viewCount*.12))));drawChart()}
 },{passive:false});
-$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
+$("selectedSwIndustry").addEventListener("click",e=>{if(e.target.closest("#calcIndustryRs"))calculateIndustryRsRanking()});$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
 $("search").addEventListener("click",searchStocks);$("retryMarket").addEventListener("click",()=>loadMarket());$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 let resizeTimer=null;
