@@ -60,10 +60,10 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="search"><input id="institutionCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeInstitution" type="button">分析 I</button></div>
 <div class="grid" id="institutionGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">公募基金</span><b>等待分析</b><span class="muted">持仓家数 / 持股变化</span></div>
-<div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">等待可靠的最新季度数据源</span></div>
+<div class="metric"><span class="muted">国家队 / 社保养老</span><b>等待分析</b><span class="muted">中央汇金、证金、社保等公开持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div>
 </div>
-<p class="status" id="institutionStatus">选中个股后读取公募基金季度持仓；北向持仓仅在有可靠披露时显示。</p>
-<p class="notice" id="institutionDetail">行情与S使用腾讯；I使用可验证的基金持仓披露，不以主力资金流冒充机构持仓。</p>
+<p class="status" id="institutionStatus">选中个股后读取公募及国家队公开股东持仓；北向资金为可选补充。</p>
+<p class="notice" id="institutionDetail">行情与S使用腾讯；I以公募基金和国家队公开披露为主；北向资金为可选项，不以主力资金流冒充机构持仓。</p>
 </section>
 <section class="panel" id="nsPanel">
 <strong>CAN SLIM · N / S 新变化与供需</strong>
@@ -671,7 +671,7 @@ async function analyzeInstitution(code){
  if(institutionPromise)return institutionPromise;
  institutionPromise=(async()=>{
   $("institutionStatus").textContent="正在读取 "+code+" 的公募基金持仓报告…";
-  $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>读取中…</b><span class="muted">请稍候</span></div><div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">暂无可靠的最新个股持仓数据</span></div>';
+  $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>读取中…</b><span class="muted">请稍候</span></div><div class="metric"><span class="muted">国家队 / 社保养老</span><b>读取中…</b><span class="muted">定期报告股东披露</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div>';
   try{
    const filter='(SECURITY_CODE="'+code+'")';
    const url="https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=500&sortTypes=-1&sortColumns=REPORT_DATE&source=WEB&client=WEB";
@@ -679,6 +679,28 @@ async function analyzeInstitution(code){
    try{const r=await fetch(url,{headers:{"Accept":"application/json, text/plain, */*"}});if(!r.ok)throw new Error("东方财富HTTP "+r.status);json=await r.json()}
    catch(e){const r=await fetchThroughFreeProxy(url,16000);json=await r.json()}
    const rows=json?.result?.data||json?.data?.data||[];
+   let nationalRows=[],nationalErrors=[];
+   const secuCode=code+(code.startsWith("6")?".SH":".SZ");
+   for(const reportName of ["RPT_F10_EH_FREEHOLDERS","RPT_F10_EH_HOLDERS"]){
+    const holderUrl="https://datacenter-web.eastmoney.com/api/data/v1/get?reportName="+reportName+"&columns=ALL&filter="+encodeURIComponent('(SECUCODE="'+secuCode+'")')+"&pageNumber=1&pageSize=100&sortTypes=-1,1&sortColumns=END_DATE,HOLDER_RANK&source=HSF10&client=PC";
+    try{
+     let holderJson;
+     try{const hr=await fetch(holderUrl,{headers:{"Accept":"application/json, text/plain, */*"}});if(!hr.ok)throw new Error("HTTP "+hr.status);holderJson=await hr.json()}
+     catch(he){const hr=await fetchThroughFreeProxy(holderUrl,16000);holderJson=await hr.json()}
+     const rr=holderJson?.result?.data||[];
+     if(Array.isArray(rr))nationalRows.push(...rr);
+    }catch(he){nationalErrors.push(he.message||"接口异常")}
+   }
+   const nationalPattern=/中央汇金|汇金资产管理|汇金资管|中国证券金融|全国社会保障基金|全国社保基金|社保基金|基本养老保险基金|养老保险基金/;
+   const matched=nationalRows.filter(x=>nationalPattern.test(String(x.HOLDER_NAME||"")));
+   const latestNationalDate=matched.map(x=>String(x.END_DATE||"").slice(0,10)).sort().reverse()[0]||"";
+   const nationalLatest=matched.filter(x=>String(x.END_DATE||"").slice(0,10)===latestNationalDate);
+   const seenNational=new Set();
+   const uniqueNational=nationalLatest.filter(x=>{const k=String(x.HOLDER_NAME||"")+"|"+String(x.END_DATE||"");if(seenNational.has(k))return false;seenNational.add(k);return true});
+   const nationalHtml=uniqueNational.length
+    ? uniqueNational.map(x=>String(x.HOLDER_NAME||"")+"："+(Number(x.HOLD_NUM)>0?(Number(x.HOLD_NUM)/1e4).toFixed(2)+"万股":"持股数量未披露")+"（"+String(x.HOLDNUM_CHANGE_NAME||x.HOLD_NUM_CHANGE||"变动未披露")+"）").join("<br>")
+    : (nationalErrors.length?"未能取得股东披露数据":"最新披露前十股东中未识别到明确国家队主体");
+
    if(!Array.isArray(rows)||!rows.length)throw new Error("基金持仓接口没有返回记录");
    const valid=rows.filter(x=>x.REPORT_DATE);
    const dates=[...new Set(valid.map(x=>String(x.REPORT_DATE).slice(0,10)))].sort().reverse();
@@ -701,13 +723,13 @@ async function analyzeInstitution(code){
    if(hasShares)parts.push("合计持股 "+fmt(shares));
    if(hasValue)parts.push("持仓市值 "+(value/1e8).toFixed(2)+"亿元");
    const trend=change===null?"暂无可比上期数据":(change>0?"持股增加 ":change<0?"持股减少 ":"持股持平 ")+Math.abs(change).toFixed(2)+"%";
-   $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金 · '+latest+'</span><b>'+fundCount+'只基金</b><span class="muted">'+parts.slice(1).join(" · ")+'</span><span class="muted">'+trend+'</span></div><div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">当前未取得可靠的最新季度个股持仓披露</span></div>';
+   $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金 · '+latest+'</span><b>'+fundCount+'只基金</b><span class="muted">'+parts.slice(1).join(" · ")+'</span><span class="muted">'+trend+'</span></div><div class="metric"><span class="muted">国家队 / 社保养老 · '+(latestNationalDate||"最新披露")+'</span><b>'+(uniqueNational.length?uniqueNational.length+"个持仓主体":"暂无明确匹配")+'</b><span class="muted">'+nationalHtml+'</span><span class="muted">仅覆盖公开前十大股东，非完整持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件；无可靠数据时不作判断</span></div>';
    $("institutionStatus").textContent="公募持仓读取成功 · 数据源：东方财富公开基金持仓明细 · 报告期："+latest+"。";
-   $("institutionDetail").textContent="统计该报告期披露的基金持仓明细；与上一报告期比较持股数量。披露具有滞后性，不代表实时持仓。北向数据暂不参与评分。";
+   $("institutionDetail").textContent="公募：统计报告期披露的基金持仓并比较上期。国家队：识别中央汇金、证金、社保及基本养老保险等公开股东名单；仅覆盖前十大股东，未进入前十不代表清仓。北向资金为可选项。所有持仓均为滞后披露，不代表实时持仓。";
   }catch(e){
-   $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>无法判断</b><span class="muted">未取得可验证的基金持仓数据</span></div><div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">暂无可靠的最新季度个股持仓数据</span></div>';
+   $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>无法判断</b><span class="muted">未取得可验证的基金持仓数据</span></div><div class="metric"><span class="muted">国家队 / 社保养老</span><b>无法判断</b><span class="muted">股东披露接口暂不可用</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div>';
    $("institutionStatus").textContent="I 维度读取失败："+(e.message||"网络或接口异常")+"。";
-   $("institutionDetail").textContent="公募数据优先使用东方财富公开披露接口；同花顺当前没有可直接匿名调用的可靠公开持仓接口。";
+   $("institutionDetail").textContent="公募和国家队数据均来自公开定期报告，接口失败时显示无法判断；北向资金为可选项，不用主力资金流替代。";
   }
  })().finally(()=>{institutionPromise=null});
  return institutionPromise;
