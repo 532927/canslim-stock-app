@@ -541,10 +541,10 @@ function renderMarketDaySignals(){
  for(const [key,countId,detailId] of configs){
   const data=marketDailyData[key];
   if(!data||data.length<6){$(countId).textContent="无法判断";$(detailId).textContent="日K或成交量数据不足";continue}
-  const {adds,dists}=calcIndexDaySignals(data);
+  const {adds,dists,diagnostic:z}=calcIndexDaySignals(data);
   $(countId).textContent=adds.length+" 追加 / "+dists.length+" 派发";
   const fmt=a=>a.length?a.map(x=>x.date+"（"+(x.vr*100).toFixed(0)+"%量）").join("、"):"无";
-  const q=arguments; const z=calcIndexDaySignals(data).diagnostic; $(detailId).textContent="追加："+fmt(adds)+"；派发："+fmt(dists)+"；诊断：有效日K "+z.valid+"根，放量 "+z.volumeDays+"天，放量探底 "+z.addDipDays+"天，追加收盘条件 "+z.addCloseDays+"天，放量冲高 "+z.distRiseDays+"天，派发收盘条件 "+z.distCloseDays+"天。";
+  $(detailId).textContent="追加："+fmt(adds)+"；派发："+fmt(dists)+"；诊断：有效日K "+z.valid+"根，放量 "+z.volumeDays+"天，放量探底 "+z.addDipDays+"天，追加收盘条件 "+z.addCloseDays+"天，放量冲高 "+z.distRiseDays+"天，派发收盘条件 "+z.distCloseDays+"天。";
  }
 }
 function renderMarketSignals(){
