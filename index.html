@@ -113,6 +113,30 @@ async function searchStocks(){
 function exponentialAverage(data,n){const out=Array(data.length).fill(null);if(data.length<n)return out;let seed=0;for(let i=0;i<n;i++)seed+=data[i].close;let prev=seed/n;out[n-1]=prev;const alpha=2/(n+1);for(let i=n;i<data.length;i++){prev=data[i].close*alpha+prev*(1-alpha);out[i]=prev}return out}
 function volumeAverage(data,n){const out=Array(data.length).fill(null);let sum=0;for(let i=0;i<data.length;i++){sum+=data[i].volume||0;if(i>=n)sum-=data[i-n].volume||0;if(i>=n-1)out[i]=sum/n}return out}
 function bollinger(data,n=20,mult=2){const mid=Array(data.length).fill(null),upper=Array(data.length).fill(null),lower=Array(data.length).fill(null);for(let i=n-1;i<data.length;i++){let sum=0;for(let j=i-n+1;j<=i;j++)sum+=data[j].close;const avg=sum/n;let variance=0;for(let j=i-n+1;j<=i;j++)variance+=(data[j].close-avg)**2;const sd=Math.sqrt(variance/n);mid[i]=avg;upper[i]=avg+mult*sd;lower[i]=avg-mult*sd}return {mid,upper,lower}}
+function validateProxyPayload(target,bytes){
+ const text=new TextDecoder("utf-8",{fatal:false}).decode(bytes);
+ const trimmed=text.trim(),lower=trimmed.slice(0,1200).toLowerCase();
+ if(!trimmed)throw new Error("返回空数据");
+ if(lower.startsWith("<!doctype html")||lower.startsWith("<html")||lower.includes("failed to fetch")||lower.includes("access denied")||lower.includes("cloudflare")||lower.includes("too many requests"))throw new Error("返回了网页/限流信息，不是行情数据");
+ if(target.includes("smartbox.gtimg.cn")){
+  if(!/v_hint=/.test(text))throw new Error("腾讯搜索响应缺少 v_hint");
+ }else if(target.includes("web.ifzq.gtimg.cn/appstock/app/fqkline/get")){
+  let j;try{j=JSON.parse(text)}catch(e){throw new Error("腾讯K线响应不是有效JSON")}
+  const param=new URL(target).searchParams.get("param")||"",symbol=decodeURIComponent(param.split(",")[0]||"");
+  const node=j?.data?.[symbol],rows=node?.qfqday||node?.day||node?.qfqweek||node?.week;
+  if(!node||!Array.isArray(rows)||!rows.length)throw new Error("腾讯K线响应中没有有效K线数组");
+ }else if(target.includes("qt.gtimg.cn")){
+  if(!/v_[a-z0-9]+="/i.test(text))throw new Error("腾讯实时行情响应缺少行情字段");
+ }else if(target.includes("push2.eastmoney.com")){
+  let j;try{j=JSON.parse(text)}catch(e){throw new Error("东方财富响应不是有效JSON")}
+  if(!Array.isArray(j?.data?.diff)||!j.data.diff.length)throw new Error("东方财富没有返回行情列表");
+ }else if(target.includes("d.10jqka.com.cn")){
+  const a=text.indexOf("("),b=text.lastIndexOf(")");
+  let j=null;try{j=JSON.parse(a>=0&&b>a?text.slice(a+1,b):text)}catch(e){}
+  if(!j)throw new Error("同花顺响应不是有效JSONP/JSON");
+ }
+ return text;
+}
 async function fetchThroughFreeProxy(target,timeoutMs=12000){
  const encoded=encodeURIComponent(target);
  const candidates=[
@@ -128,9 +152,7 @@ async function fetchThroughFreeProxy(target,timeoutMs=12000){
    const response=await fetch(proxyUrl,{cache:"no-store",credentials:"omit",signal:controllers[i].signal,headers:{"Accept":"*/*"}});
    if(!response.ok)throw new Error("HTTP "+response.status);
    const bytes=await response.arrayBuffer();
-   if(!bytes.byteLength)throw new Error("返回空数据");
-   const preview=new TextDecoder("utf-8",{fatal:false}).decode(bytes.slice(0,1000)).trim().toLowerCase();
-   if(preview.startsWith("<!doctype html")||preview.startsWith("<html")||preview.includes("failed to fetch")||preview.includes("access denied")||preview.includes("cloudflare"))throw new Error("代理返回错误页面");
+   validateProxyPayload(target,bytes);
    return {name,bytes,contentType:response.headers.get("content-type")||"application/octet-stream"};
   }catch(e){
    throw new Error(name+": "+(e.name==="AbortError"?"连接超时":e.message||"网络异常"));
@@ -142,7 +164,7 @@ async function fetchThroughFreeProxy(target,timeoutMs=12000){
   return new Response(winner.bytes,{status:200,headers:{"Content-Type":winner.contentType,"X-Data-Proxy":winner.name}});
  }catch(e){
   const errors=(e.errors||[]).map(x=>x.message||String(x));
-  throw new Error("四个免费中转均不可用（"+errors.join("；")+"）。请稍后重试或切换网络。");
+  throw new Error("四个免费中转均未返回可用行情数据："+errors.join("；")+"。这通常是当前网络无法访问中转服务，或服务端限流。");
  }
 }
 function saveLocalData(key,data){
