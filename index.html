@@ -63,10 +63,10 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <section class="panel">
 <strong>大盘趋势 · 沪深300 / 中证500 / 上证指数</strong>
 <p class="notice">日K · EMA20 / EMA50 / EMA200 · 指数点数及涨跌数据见上方行情卡片</p>
-<div class="chart-tools"><span class="zoom-label" id="hs300ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('hs300Chart',-30)" aria-label="放大沪深300">＋</button><button onclick="zoomMarket('hs300Chart',30)" aria-label="缩小沪深300">－</button><button onclick="zoomMarket('hs300Chart',1000)" aria-label="显示全部沪深300" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:10px"><canvas id="hs300Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
+<div class="chart-tools"><span class="zoom-label" id="hs300ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('hs300Chart',-30)" aria-label="放大沪深300">＋</button><button onclick="zoomMarket('hs300Chart',30)" aria-label="缩小沪深300">－</button><button onclick="zoomMarket('hs300Chart',1000)" aria-label="显示全部沪深300" style="font-size:13px">全部</button><button onclick="marketLatest('hs300Chart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:10px"><canvas id="hs300Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
 <div class="info"><span>沪深300（000300）</span><span id="hs300Info">正在加载…</span></div>
-<div class="chart-tools"><span class="zoom-label" id="zz500ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('zz500Chart',-30)" aria-label="放大中证500">＋</button><button onclick="zoomMarket('zz500Chart',30)" aria-label="缩小中证500">－</button><button onclick="zoomMarket('zz500Chart',1000)" aria-label="显示全部中证500" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="zz500Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
-<div class="info"><span>中证500（000905）</span><span id="zz500Info">正在加载…</span></div><div class="chart-tools"><span class="zoom-label" id="shChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('shChart',-30)" aria-label="放大上证指数">＋</button><button onclick="zoomMarket('shChart',30)" aria-label="缩小上证指数">－</button><button onclick="zoomMarket('shChart',1000)" aria-label="显示全部上证指数" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="shChart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div><div class="info"><span>上证指数（000001）</span><span id="shInfo">正在加载…</span></div>
+<div class="chart-tools"><span class="zoom-label" id="zz500ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('zz500Chart',-30)" aria-label="放大中证500">＋</button><button onclick="zoomMarket('zz500Chart',30)" aria-label="缩小中证500">－</button><button onclick="zoomMarket('zz500Chart',1000)" aria-label="显示全部中证500" style="font-size:13px">全部</button><button onclick="marketLatest('zz500Chart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="zz500Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
+<div class="info"><span>中证500（000905）</span><span id="zz500Info">正在加载…</span></div><div class="chart-tools"><span class="zoom-label" id="shChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('shChart',-30)" aria-label="放大上证指数">＋</button><button onclick="zoomMarket('shChart',30)" aria-label="缩小上证指数">－</button><button onclick="zoomMarket('shChart',1000)" aria-label="显示全部上证指数" style="font-size:13px">全部</button><button onclick="marketLatest('shChart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="shChart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div><div class="info"><span>上证指数（000001）</span><span id="shInfo">正在加载…</span></div>
 <p class="status" id="marketStatus">正在获取指数历史行情…</p><button id="retryMarket" type="button" style="width:100%;margin-top:8px">重新加载大盘数据</button>
 </section>
 <section class="panel">
@@ -282,11 +282,25 @@ async function loadMarketIndex(code,canvasId,infoId,name){
  drawMarketChart($(canvasId),data);
  $(infoId).textContent=(fromCache?"本地缓存（非最新）":"腾讯财经")+" · 截至 "+data[data.length-1].date+" · "+data.length+"根";
 }
-const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100};function zoomMarket(id,delta){marketZoom[id]=Math.max(30,Math.min(260,(marketZoom[id]||100)+delta));const data=marketChartData[id];if(data)drawMarketChart($(id),data);const label=$(id+"ZoomLabel");if(label)label.textContent="显示最近"+marketZoom[id]+"根"}function drawMarketChart(canvas,allData){
- marketChartData[canvas.id]=allData;const data=allData.slice(-marketZoom[canvas.id]),ctx=canvas.getContext("2d"),dpr=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
+const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100},marketViewStart={hs300Chart:0,zz500Chart:0,shChart:0},marketDrags={};
+function marketMaxStart(id){const d=marketChartData[id]||[];return Math.max(0,d.length-(marketZoom[id]||100))}
+function zoomMarket(id,delta){
+ const data=marketChartData[id];if(!data)return;
+ const old=marketZoom[id]||100,center=(marketViewStart[id]||0)+old/2;
+ marketZoom[id]=Math.max(30,Math.min(data.length,old+delta));
+ marketViewStart[id]=Math.max(0,Math.min(marketMaxStart(id),Math.round(center-marketZoom[id]/2)));
+ drawMarketChart($(id),data);
+}
+function marketLatest(id){if(!marketChartData[id])return;marketViewStart[id]=marketMaxStart(id);drawMarketChart($(id),marketChartData[id])}
+function drawMarketChart(canvas,allData){
+ const id=canvas.id;marketChartData[id]=allData;
+ const count=Math.max(1,Math.min(allData.length,marketZoom[id]||100));
+ marketZoom[id]=count;marketViewStart[id]=Math.max(0,Math.min(marketViewStart[id]||0,allData.length-count));
+ const start=marketViewStart[id],data=allData.slice(start,start+count),ctx=canvas.getContext("2d"),dpr=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
+ canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
  const left=49,right=8,top=12,bottom=22,pw=w-left-right,ph=h-top-bottom,n=data.length,step=pw/n,cw=Math.max(1,Math.min(5,step*.65));
- const e20=exponentialAverage(allData,20).slice(-n),e50=exponentialAverage(allData,50).slice(-n),e200=exponentialAverage(allData,200).slice(-n);
- const bands=bollinger(allData,20,2),bollUpper=bands.upper.slice(-n),bollMid=bands.mid.slice(-n),bollLower=bands.lower.slice(-n);
+ const e20=exponentialAverage(allData,20).slice(start,start+n),e50=exponentialAverage(allData,50).slice(start,start+n),e200=exponentialAverage(allData,200).slice(start,start+n);
+ const bands=bollinger(allData,20,2),bollUpper=bands.upper.slice(start,start+n),bollMid=bands.mid.slice(start,start+n),bollLower=bands.lower.slice(start,start+n);
  const vals=[];data.forEach(x=>vals.push(x.low,x.high));[e20,e50,e200,bollUpper,bollMid,bollLower].forEach(a=>a.forEach(v=>{if(v!==null)vals.push(v)}));
  const min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.06||1,lo=min-pad,hi=max+pad,y=v=>top+(hi-v)/(hi-lo)*ph;
  ctx.font="10px sans-serif";ctx.textAlign="right";ctx.fillStyle="#91a0b7";ctx.strokeStyle="#23334a";
@@ -294,8 +308,28 @@ const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100};
  function line(vals,color,width=1.3){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;let begun=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step;if(!begun){ctx.moveTo(x,y(v));begun=true}else ctx.lineTo(x,y(v))});ctx.stroke()}
  line(bollUpper,"#ff6b6b",1.8);line(bollMid,"#f4f4f5",1.2);line(bollLower,"#7cdb9a",1.8);
  line(e20,"#ffd166",2.1);line(e50,"#00d4ff",2.1);line(e200,"#d58bff",2.1);
- data.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});
+ data.forEach((v,i)=>{const x=left+(i+.5)*step,up=v.close>=v.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(v.high));ctx.lineTo(x,y(v.low));ctx.stroke();const yo=y(Math.max(v.open,v.close)),yh=y(Math.min(v.open,v.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});
  ctx.fillStyle="#91a0b7";ctx.textAlign="center";[0,Math.floor((n-1)/2),n-1].forEach(i=>ctx.fillText(data[i].date.slice(0,7),left+(i+.5)*step,h-5));
+ const label=$(id+"ZoomLabel");if(label)label.textContent="第"+(start+1)+"–"+(start+n)+"根 / 共"+allData.length+"根";
+}
+function enableMarketPan(){
+ document.querySelectorAll(".market-canvas").forEach(canvas=>{
+  if(canvas.dataset.panReady)return;canvas.dataset.panReady="1";
+  canvas.addEventListener("pointerdown",e=>{
+   const data=marketChartData[canvas.id];if(!data||!data.length)return;
+   marketDrags[canvas.id]={pointerId:e.pointerId,x:e.clientX,start:marketViewStart[canvas.id]||0,count:marketZoom[canvas.id]||100,width:Math.max(1,canvas.clientWidth-57)};
+   canvas.classList.add("dragging");canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove",e=>{
+   const d=marketDrags[canvas.id];if(!d||d.pointerId!==e.pointerId)return;
+   const shift=Math.round((e.clientX-d.x)/(d.width/d.count));
+   marketViewStart[canvas.id]=Math.max(0,Math.min(marketMaxStart(canvas.id),d.start-shift));
+   drawMarketChart(canvas,marketChartData[canvas.id]);
+  });
+  const finish=e=>{const d=marketDrags[canvas.id];if(!d)return;if(canvas.hasPointerCapture(d.pointerId))canvas.releasePointerCapture(d.pointerId);delete marketDrags[canvas.id];canvas.classList.remove("dragging")};
+  canvas.addEventListener("pointerup",finish);canvas.addEventListener("pointercancel",finish);canvas.addEventListener("lostpointercapture",()=>{delete marketDrags[canvas.id];canvas.classList.remove("dragging")});
+  canvas.addEventListener("wheel",e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();const id=canvas.id;marketViewStart[id]=Math.max(0,Math.min(marketMaxStart(id),(marketViewStart[id]||0)+Math.sign(e.deltaX)*Math.max(1,Math.round((marketZoom[id]||100)*.12))));drawMarketChart(canvas,marketChartData[id])}},{passive:false});
+ });
 }
 function calcMarketSignal(data){
  if(!Array.isArray(data)||data.length<25)return {ready:false};
@@ -318,6 +352,7 @@ function renderMarketSignals(){
  const ready=signals.filter(x=>x.ready),strong=ready.filter(x=>x.bullish).length;
  $("marketSignalSummary").textContent=ready.length<2?"市场趋势数据尚不完整，暂不生成M结论。":strong===2?"M：两个主要指数均在20日均线上方，且MA20向上，市场环境偏强。":strong===1?"M：沪深300与中证500走势出现分化，市场环境中性，精选个股并控制风险。":"M：两个主要指数均未同时满足价格站上MA20且MA20向上，市场环境偏弱。";
 }
+enableMarketPan();
 let marketLoadPromise=null;
 async function loadMarket(){
  if(marketLoadPromise)return marketLoadPromise;
