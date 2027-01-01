@@ -2,6 +2,8 @@
 """Diagnostic probes for Tencent A-share universe and K-line endpoints."""
 import json
 import re
+import ssl
+import certifi
 import urllib.parse
 import urllib.request
 
@@ -10,7 +12,7 @@ HEADERS = {"User-Agent": UA, "Referer": "https://gu.qq.com/"}
 
 def get_bytes(url):
     req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    with urllib.request.urlopen(req, timeout=25, context=ssl.create_default_context(cafile=certifi.where())) as resp:
         return resp.read()
 
 def probe_universe(tag):
@@ -90,7 +92,7 @@ def eastmoney_json(url, params):
     req = urllib.request.Request(url + "?" + query, headers={
         "User-Agent": UA, "Referer": "https://quote.eastmoney.com/"
     })
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    with urllib.request.urlopen(req, timeout=25, context=ssl.create_default_context(cafile=certifi.where())) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 def probe_eastmoney_sw3():
