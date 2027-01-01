@@ -1,0 +1,37 @@
+name: Build SW L3 industry strength ranking
+
+on:
+  push:
+    paths:
+      - "data/sw_industry_members.json"
+      - ".github/workflows/build-sw-industry-strength.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "15 10 * * 1-5"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sw-industry-strength
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build full-market industry ranking
+        run: python scripts/build_sw_industry_strength.py
+      - name: Commit ranking data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/sw_industry_strength.json
+          if git diff --cached --quiet; then
+            echo "SW industry strength data unchanged"
+          else
+            git commit -m "Refresh SW L3 industry strength ranking"
+            git push
+          fi
