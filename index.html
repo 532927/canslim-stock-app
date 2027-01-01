@@ -221,7 +221,7 @@ async function fetchTencentKline(symbol,periodType,count){
  const errors=[];
  for(let i=0;i<endpoints.length;i++){
   const variable="canslim_kline_"+i+"_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
-  const params="?_var="+encodeURIComponent(variable)+"&param="+encodeURIComponent(symbol+","+periodType+",,, "+count+",qfq").replace("%20","")+"&r="+Math.random();
+  const params="?_var="+encodeURIComponent(variable)+"&param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq")+"&r="+Math.random();
   try{
    const json=await loadScriptGlobal(endpoints[i].base+params,variable,13000,"utf-8");
    const node=json?.data?.[symbol];
