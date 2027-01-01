@@ -12,7 +12,7 @@
 *{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 13px env(safe-area-inset-bottom);max-width:900px;margin-inline:auto}
 header{padding:20px 4px 12px}h1{font-size:24px;margin:0 0 5px}p{color:#9eabc0;line-height:1.55;margin:6px 0}
 .panel{background:#172235;border:1px solid #263650;border-radius:15px;padding:14px;margin:11px 0}
-.search{display:flex;gap:8px;margin-top:13px}input{min-width:0;flex:1;background:#0e1828;color:#fff;border:1px solid #344762;border-radius:10px;padding:12px;font-size:16px}
+.search{display:flex;gap:8px;margin-top:13px}.search input{flex:1}.search-results{display:none;margin-top:8px;background:#101b2c;border:1px solid #344762;border-radius:10px;overflow:hidden}.search-results.show{display:block}.search-result{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 12px;background:transparent;border:0;border-bottom:1px solid #263650;border-radius:0;text-align:left;min-height:48px}.search-result:last-child{border-bottom:0}.search-result small{color:#91a0b7;font-weight:400}input{min-width:0;flex:1;background:#0e1828;color:#fff;border:1px solid #344762;border-radius:10px;padding:12px;font-size:16px}
 button{border:0;border-radius:10px;padding:0 15px;background:#3979d6;color:white;font-size:14px;font-weight:650;min-height:42px}
 .tabs{display:flex;gap:8px;margin:13px 0 9px}.tabs button{padding:8px 17px;background:#26364e;min-height:36px}.tabs button.active{background:#3979d6}
 .chart-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}.zoom-group{display:flex;gap:8px}.zoom-group button{min-width:46px;font-size:20px;padding:0 14px}.zoom-label{font-size:12px;color:#9eabc0}
@@ -31,7 +31,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <header><h1>CAN SLIM 选股助手</h1><p>个人 A 股成长股研究工具 · 行情图表测试版</p></header>
 <section class="panel">
 <strong>个股 K 线</strong>
-<div class="search"><input id="code" inputmode="numeric" maxlength="6" placeholder="输入股票代码，如 600519"><button id="search">查询行情</button></div>
+<div class="search"><input id="code" type="search" maxlength="30" autocomplete="off" placeholder="输入企业名称或股票代码，如 贵州茅台 / 600519"><button id="search">搜索</button></div><div id="searchResults" class="search-results"></div>
 <div class="tabs"><button class="active" data-period="day">日K</button><button data-period="week">周K</button></div>
 <div class="chart-tools"><span class="zoom-label" id="zoomLabel">显示最近100根</span><div class="zoom-group"><button id="zoomIn" aria-label="放大K线">＋</button><button id="zoomOut" aria-label="缩小K线">－</button></div></div>
 <div class="chart-wrap"><canvas id="kchart"></canvas><div class="legend">
@@ -65,9 +65,9 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <footer>个人研究用途 · 不构成投资建议 · 行情可能延迟或缺失</footer>
 <script>
 const $=id=>document.getElementById(id);
-let currentCode="",period="day",bars=[],viewCount=100;
+let currentCode="",currentSecid="",currentName="",period="day",bars=[],viewCount=100;
 const api="https://push2his.eastmoney.com/api/qt/stock/kline/get";
-function secid(code){return (/^(5|6|9)/.test(code)?"1.":"0.")+code}
+function secid(code){return (/^(5|6|9)/.test(code)?"1.":"0.")+code}\nfunction getQuoteId(x){return String(x.QuoteID||x.quoteId||x.secid||x.SecID||"")}\nfunction getStockItems(j){const root=j?.QuotationCodeTable?.Data||j?.quotationCodeTable?.data||j?.data?.diff||j?.data?.list||j?.data||[];if(!Array.isArray(root))return [];return root.map(x=>({code:String(x.Code||x.code||x.SECURITY_CODE||x.securityCode||""),name:String(x.Name||x.name||x.SECURITY_NAME||x.securityName||""),quoteId:getQuoteId(x),market:String(x.Market||x.market||""),type:String(x.SecurityTypeName||x.securityTypeName||x.Type||"A股")})).filter(x=>x.code&&x.name)}\nasync function searchStocks(){const q=$("code").value.trim();const box=$("searchResults");if(!q){$("status").textContent="请输入企业名称或股票代码";return}box.classList.add("show");box.innerHTML="<div class=\"search-result\">正在搜索…</div>";$("search").disabled=true;try{const url="https://searchapi.eastmoney.com/api/suggest/get?input="+encodeURIComponent(q)+"&type=14&token=DHASFYDKSVDKNAFE";const r=await fetch(url,{cache:"no-store"});if(!r.ok)throw new Error("搜索服务暂不可用");const j=await r.json();let items=getStockItems(j);if(/^\\d{6}$/.test(q)&&!items.length){items=[{code:q,name:q,quoteId:secid(q),type:"按代码尝试查询"}]}if(!items.length)throw new Error("没有找到匹配的A股，请换个关键词或直接输入六位代码");box.innerHTML="";items.slice(0,10).forEach(x=>{const b=document.createElement("button");b.className="search-result";b.innerHTML="<span><strong></strong><br><small></small></span><small>选择 ›</small>";b.querySelector("strong").textContent=x.name;b.querySelector("span small").textContent=x.code+" · "+x.type;b.addEventListener("click",()=>{currentCode=x.code;currentName=x.name;currentSecid=x.quoteId||secid(x.code);$("code").value=x.name+" ("+x.code+")";box.classList.remove("show");loadKline()});box.appendChild(b)});if(!items.length)throw new Error("未找到结果")}catch(e){box.innerHTML="<div class=\"search-result\"></div>";box.firstChild.textContent=e.message;$("status").textContent=e.message}finally{$("search").disabled=false}}
 function exponentialAverage(data,n){const out=Array(data.length).fill(null);if(data.length<n)return out;let seed=0;for(let i=0;i<n;i++)seed+=data[i].close;let prev=seed/n;out[n-1]=prev;const alpha=2/(n+1);for(let i=n;i<data.length;i++){prev=data[i].close*alpha+prev*(1-alpha);out[i]=prev}return out}
 function volumeAverage(data,n){const out=Array(data.length).fill(null);let sum=0;for(let i=0;i<data.length;i++){sum+=data[i].volume||0;if(i>=n)sum-=data[i-n].volume||0;if(i>=n-1)out[i]=sum/n}return out}
 function bollinger(data,n=20,mult=2){const mid=Array(data.length).fill(null),upper=Array(data.length).fill(null),lower=Array(data.length).fill(null);for(let i=n-1;i<data.length;i++){let sum=0;for(let j=i-n+1;j<=i;j++)sum+=data[j].close;const avg=sum/n;let variance=0;for(let j=i-n+1;j<=i;j++)variance+=(data[j].close-avg)**2;const sd=Math.sqrt(variance/n);mid[i]=avg;upper[i]=avg+mult*sd;lower[i]=avg-mult*sd}return {mid,upper,lower}}
@@ -82,7 +82,7 @@ async function loadKline(){
  $("selection").textContent="正在加载 "+code+"，请稍候";
  try{
   const klt=period==="day"?"101":"102",limit=period==="day"?600:260;
-  const url=api+"?secid="+secid(code)+"&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt="+klt+"&fqt=1&beg=0&end=20500101&lmt="+limit;
+  const url=api+"?secid="+currentSecid+"&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt="+klt+"&fqt=1&beg=0&end=20500101&lmt="+limit;
   const res=await fetch(url,{cache:"no-store"});
   if(!res.ok)throw new Error("行情服务器返回 "+res.status);
   const json=await res.json(),lines=json&&json.data&&json.data.klines;
@@ -91,7 +91,7 @@ async function loadKline(){
   if(!bars.length)throw new Error("行情数据格式异常");
   viewCount=Math.min(viewCount,bars.length);if(viewCount<25)viewCount=Math.min(100,bars.length);
   drawChart();
-  $("stockInfo").textContent=code+" · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
+  $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
   $("dataInfo").textContent="前复权 · 对数刻度 · 截至 "+bars[bars.length-1].date;
   $("selection").textContent="点击＋放大蜡烛图，点击－缩小查看更长历史。";
   $("status").textContent="行情获取成功。成交量单位及复权口径以数据源为准。";
@@ -119,7 +119,7 @@ function drawChart(){
 document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");period=b.dataset.period;viewCount=period==="day"?100:80;if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty()}));
 $("zoomIn").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.max(20,Math.floor(viewCount*.75));drawChart()});
 $("zoomOut").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.min(bars.length,Math.max(viewCount+1,Math.ceil(viewCount*1.35)));drawChart()});
-$("search").addEventListener("click",loadKline);$("code").addEventListener("keydown",e=>{if(e.key==="Enter")loadKline()});
+$("search").addEventListener("click",searchStocks);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 window.addEventListener("resize",()=>{if(bars.length)drawChart();else drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message)});drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message);
 </script>
