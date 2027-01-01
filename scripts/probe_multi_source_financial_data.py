@@ -99,6 +99,12 @@ def tonghuashun(code):
         "equityDebtRatio": "产权比率",
         "debtAssetRatio": "资产负债率",
     }
+    parent_labels = (
+        "归属于母公司股东的净利润",
+        "归属于母公司所有者的净利润",
+        "归属于母公司普通股股东的净利润",
+    )
+    parent_idx = next((labels[label] for label in parent_labels if label in labels), None)
     annual = {}
     for col, year in enumerate(year_values):
         row = {}
@@ -107,10 +113,15 @@ def tonghuashun(code):
             values = years[idx] if idx is not None and idx < len(years) else []
             raw_value = values[col] if col < len(values) else None
             row[out_key] = {"raw": raw_value, "value": ths_number(raw_value)}
+        parent_values = years[parent_idx] if parent_idx is not None and parent_idx < len(years) else []
+        parent_raw = parent_values[col] if col < len(parent_values) else None
+        row["parentNetProfit"] = {"raw": parent_raw, "value": ths_number(parent_raw)}
         annual[str(year)] = row
     return {"http": status, "contentType": ctype, "bytes": len(raw),
             "titleCount": len(titles), "yearCount": len(year_values),
-            "availableMetrics": list(mapping.values()) if labels else [],
+            "availableMetrics": list(mapping.values()) + ([parent_labels[list(parent_labels).index(next(label for label in parent_labels if label in labels))]] if parent_idx is not None else []),
+            "titleLabels": [x[0] for x in titles if isinstance(x, list) and x],
+            "parentNetProfitComparable": parent_idx is not None,
             "annual": {y: annual[y] for y in sorted(annual)[-5:]}}
 
 def tencent_quote(code):
@@ -132,7 +143,7 @@ def compare(ths, em):
         m = em.get("main", {}).get("annual", {}).get(year, {})
         pairs = {
             "deductParentNetProfit": (t.get("deductParentNetProfit", {}).get("value"), e.get("DEDUCT_PARENT_NETPROFIT")),
-            "parentNetProfit": (t.get("netProfit", {}).get("value"), e.get("PARENT_NETPROFIT")),
+            "parentNetProfit": (t.get("parentNetProfit", {}).get("value"), e.get("PARENT_NETPROFIT")),
             "ROE": (t.get("roe", {}).get("value"), (float(m.get("ROEJQ")) / 100 if m.get("ROEJQ") is not None else None)),
         }
         metrics = {}
