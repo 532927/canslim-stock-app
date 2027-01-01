@@ -56,14 +56,14 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 <section class="panel" id="institutionPanel">
 <strong>CAN SLIM · I 机构持仓</strong>
-<p class="notice">公募基金：按定期报告统计持仓基金家数、持股数量及环比变化。北向个股持仓：当前公开接口无法稳定取得最新季度数据，不以旧数据冒充最新。</p>
+<p class="notice">按你的要求优先使用腾讯财经。腾讯公开实时行情接口目前没有可验证的公募基金持仓或北向个股持仓字段，因此不伪造机构持仓结论。</p>
 <div class="search"><input id="institutionCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeInstitution" type="button">分析 I</button></div>
 <div class="grid" id="institutionGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">公募基金</span><b>等待分析</b><span class="muted">持仓家数 / 持股变化</span></div>
 <div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">等待可靠的最新季度数据源</span></div>
 </div>
-<p class="status" id="institutionStatus">选中个股后自动分析；数据按报告期展示，不代表实时持仓。</p>
-<p class="notice" id="institutionDetail">没有可靠数据时显示“无法判断”，不以估算值代替披露数据。</p>
+<p class="status" id="institutionStatus">选中个股后检查腾讯接口能力；当前仅行情/市值数据可用，机构持仓不可判定。</p>
+<p class="notice" id="institutionDetail">不使用东方财富接口，不以主力资金流或估算值冒充机构持仓。</p>
 </section>
 <section class="panel" id="nsPanel">
 <strong>CAN SLIM · N / S 新变化与供需</strong>
@@ -663,45 +663,13 @@ async function analyzeFundamentals(code){
  return fundamentalPromise;
 }
 
-let institutionPromise=null;
 async function analyzeInstitution(code){
  code=String(code||$("institutionCode").value||currentCode).trim();
  if(!/^\\d{6}$/.test(code)){$("institutionStatus").textContent="请输入正确的6位A股代码。";return}
  $("institutionCode").value=code;
- if(institutionPromise)return institutionPromise;
- institutionPromise=(async()=>{
-  $("institutionStatus").textContent="正在读取 "+code+" 的公募基金持仓报告…";
-  $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>读取中…</b><span class="muted">请稍候</span></div><div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">暂无可靠的最新季度个股数据</span></div>';
-  try{
-   const filter='(SECURITY_CODE="'+code+'")';
-   const url="https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=500&sortTypes=-1&sortColumns=REPORT_DATE&source=WEB&client=WEB";
-   let json;
-   try{const r=await fetch(url,{headers:{"Accept":"application/json, text/plain, */*"}});if(!r.ok)throw new Error("HTTP "+r.status);json=await r.json()}
-   catch(e){const r=await fetchThroughFreeProxy(url,16000);json=await r.json()}
-   const rows=json?.result?.data||json?.data?.data||[];
-   if(!Array.isArray(rows)||!rows.length)throw new Error("公募持仓接口没有返回记录");
-   const dates=[...new Set(rows.map(x=>String(x.REPORT_DATE||"").slice(0,10)).filter(Boolean))].sort().reverse();
-   if(!dates.length)throw new Error("返回数据缺少报告期");
-   const latest=dates[0],previous=dates[1]||null;
-   const group=d=>rows.filter(x=>String(x.REPORT_DATE||"").slice(0,10)===d);
-   const sum=(items,keys)=>items.reduce((a,x)=>{for(const k of keys){const v=Number(x[k]);if(Number.isFinite(v)&&x[k]!==null&&x[k]!=="" ){a+=v;break}}return a},0);
-   const latestRows=group(latest),previousRows=previous?group(previous):[];
-   const shares=sum(latestRows,["HOLD_NUM","HOLDING_NUM","持股数量"]);
-   const oldShares=sum(previousRows,["HOLD_NUM","HOLDING_NUM","持股数量"]);
-   const hasShares=latestRows.some(x=>["HOLD_NUM","HOLDING_NUM","持股数量"].some(k=>x[k]!==undefined&&x[k]!==null&&x[k]!==""));
-   const fmt=n=>n>=1e8?(n/1e8).toFixed(2)+"亿股":n>=1e4?(n/1e4).toFixed(2)+"万股":n.toFixed(0)+"股";
-   const change=previous&&oldShares>0?((shares-oldShares)/oldShares*100):null;
-   const fundMetric='<div class="metric"><span class="muted">公募基金 · '+latest+'</span><b>'+latestRows.length+'只基金</b><span class="muted">'+(hasShares?"合计持股 "+fmt(shares):"持股数量字段未提供")+'</span><span class="muted">'+(change===null?"暂无可比上期数据":(change>0?"持股增加 ":change<0?"持股减少 ":"持股持平 ")+Math.abs(change).toFixed(2)+"%")+'</span></div>';
-   $("institutionGrid").innerHTML=fundMetric+'<div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">公开个股持仓接口未提供可靠的最新季度数据</span></div>';
-   $("institutionStatus").textContent="公募数据读取成功 · 报告期 "+latest+" · 共 "+latestRows.length+" 条基金持仓记录。";
-   $("institutionDetail").textContent="统计范围为该报告期接口返回的基金持仓明细；季度报告披露存在滞后。北向持仓不纳入综合结论，避免使用过期数据。";
-  }catch(e){
-   $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金</span><b>无法判断</b><span class="muted">未取得可验证的基金持仓数据</span></div><div class="metric"><span class="muted">北向资金</span><b>暂无法判断</b><span class="muted">暂无可靠的最新季度数据源</span></div>';
-   $("institutionStatus").textContent="I 维度读取失败："+(e.message||"网络或接口异常")+"。";
-   $("institutionDetail").textContent="不使用旧数据或估算数据替代最新披露；请稍后重试。";
-  }
- })().finally(()=>{institutionPromise=null});
- return institutionPromise;
+ $("institutionGrid").innerHTML='<div class="metric"><span class="muted">公募基金持仓</span><b>腾讯接口未提供</b><span class="muted">无法从腾讯实时行情字段取得季度基金持仓明细</span></div><div class="metric"><span class="muted">北向资金持仓</span><b>腾讯接口未提供</b><span class="muted">无法从腾讯实时行情字段取得个股季度持仓</span></div>';
+ $("institutionStatus").textContent="已检查腾讯财经公开行情接口：可读取报价、成交及市值等字段，但没有可验证的公募基金/北向个股持仓披露字段。";
+ $("institutionDetail").textContent="为了遵守你的腾讯数据源要求，I维度不会偷偷调用东方财富，也不会用主力资金流、成交额或估算数据冒充机构持仓。后续只有找到腾讯官方可验证的持仓接口，才会启用增持/减持判断。";
 }
 function quoteCard(q,label){
  const up=Number(q.pct)>0,down=Number(q.pct)<0,color=up?"#f07878":down?"#35c99a":"#d5deea";
