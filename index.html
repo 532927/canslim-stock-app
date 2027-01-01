@@ -56,10 +56,10 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 <section class="panel" id="nsPanel">
 <strong>CAN SLIM · N / S 新变化与供需</strong>
-<p class="notice">S：流通市值20亿～500亿元。N：先用52周价格高点判断；新产品、新技术、新业务或管理层变化需要结合公告人工核实。</p>
+<p class="notice">S：流通市值30亿～300亿元。N：先用52周价格高点判断；新产品、新技术、新业务或管理层变化需要结合公告人工核实。</p>
 <div class="grid" id="nsGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">N · 新高 / 新变化</span><b id="nSignal">等待个股K线</b><span class="muted" id="nDetail">需要日K或周K数据</span></div>
-<div class="metric"><span class="muted">S · 流通市值</span><b id="sSignal">等待分析</b><span class="muted" id="sDetail">标准：20亿～500亿元</span></div>
+<div class="metric"><span class="muted">S · 流通市值</span><b id="sSignal">等待分析</b><span class="muted" id="sDetail">标准：30亿～300亿元</span></div>
 </div>
 <div class="search"><input id="supplyCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeSupply" type="button">分析 S</button></div>
 <p class="status" id="nsStatus">选中个股后自动计算N并读取S；S数据依赖东方财富公开行情接口。</p>
@@ -107,7 +107,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="grid" style="margin-top:11px">
 <div class="metric"><span class="muted">C · 当季盈利</span><b>≥ 25%</b><span class="muted">剔除一次性收入</span></div>
 <div class="metric"><span class="muted">A · 年度盈利</span><b>≥ 20%</b><span class="muted">连续两年</span></div>
-<div class="metric"><span class="muted">S · 流通市值</span><b>20–500 亿</b><span class="muted">人民币</span></div>
+<div class="metric"><span class="muted">S · 流通市值</span><b>30–300 亿</b><span class="muted">人民币</span></div>
 <div class="metric"><span class="muted">N · 新变化</span><b>52周新高</b><span class="muted">新产品/新业务需核实</span></div>
 <div class="metric"><span class="muted">L · 行业地位</span><b>三级行业前 2</b><span class="muted">申万行业</span></div>
 <div class="metric"><span class="muted">I · 机构持仓</span><b>北向 + 公募</b><span class="muted">按实际披露更新</span></div>
@@ -211,7 +211,9 @@ function validateProxyPayload(target,bytes){
   if(!/v_[a-z0-9]+="/i.test(text))throw new Error("腾讯实时行情响应缺少行情字段");
  }else if(target.includes("push2.eastmoney.com")){
   let j;try{j=JSON.parse(text)}catch(e){throw new Error("东方财富响应不是有效JSON")}
-  if(!Array.isArray(j?.data?.diff)||!j.data.diff.length)throw new Error("东方财富没有返回行情列表");
+  if(target.includes("/api/qt/stock/get")){
+   if(!j?.data||typeof j.data!=="object"||Array.isArray(j.data))throw new Error("东方财富个股详情接口没有返回有效data对象");
+  }else if(!Array.isArray(j?.data?.diff)||!j.data.diff.length)throw new Error("东方财富没有返回行情列表");
  }else if(target.includes("d.10jqka.com.cn")){
   const a=text.indexOf("("),b=text.lastIndexOf(")");
   let j=null;try{j=JSON.parse(a>=0&&b>a?text.slice(a+1,b):text)}catch(e){}
@@ -426,15 +428,17 @@ async function analyzeSupply(code){
  $("nsStatus").textContent="正在读取 "+code+" 的流通市值…";
  try{
   const market=/^(6|5|9)/.test(code)?"1":"0";
-  const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f12,f14,f21&secids="+market+"."+code;
-  const response=await fetchThroughFreeProxy(url,15000),json=await response.json(),row=json?.data?.diff?.[0];
-  const cap=Number(row?.f21);
-  if(!Number.isFinite(cap)||cap<=0)throw new Error("接口未返回有效流通市值");
-  const yi=cap/1e8,pass=cap>=2e9&&cap<=5e10;
+  const url="https://push2.eastmoney.com/api/qt/stock/get?fltt=2&invt=2&fields=f57,f58,f116,f117&secid="+market+"."+code;
+  const response=await fetchThroughFreeProxy(url,15000),json=await response.json(),row=json?.data;
+  const returnedCode=String(row?.f57||"");
+  const cap=Number(row?.f117);
+  if(returnedCode!==code)throw new Error("接口返回的股票代码不匹配");
+  if(!Number.isFinite(cap)||cap<=0)throw new Error("接口未返回有效流通市值字段 f117");
+  const yi=cap/1e8,pass=cap>=3e9&&cap<=3e10;
   $("sSignal").textContent=pass?"符合 S":"不符合 S";
   $("sSignal").style.color=pass?"#35c99a":"#f07878";
-  $("sDetail").textContent=(row.f14||code)+" · 流通市值 "+yi.toFixed(2)+"亿元";
-  $("nsStatus").textContent="S数据读取成功；来源：东方财富公开行情字段。市值会随股价变化。";
+  $("sDetail").textContent=(row.f58||code)+" · 流通市值 "+yi.toFixed(2)+"亿元";
+  $("nsStatus").textContent="S数据读取成功；使用东方财富个股详情字段 f117（流通市值）。市值会随股价变化。";
  }catch(e){
   $("sSignal").textContent="无法判断";$("sSignal").style.color="#f0c36b";
   $("sDetail").textContent=e.message||"接口读取失败";
