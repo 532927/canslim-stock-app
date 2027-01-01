@@ -19,6 +19,7 @@ FILES = {
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 OUT = DATA / "sw_industry_members.json"
+CROSSWALK = DATA / "sw_index_code_crosswalk.csv"
 
 
 def download(url, path):
@@ -70,6 +71,12 @@ def main():
         download(FILES["codes"], code_file)
         download(FILES["stocks"], stock_file)
 
+        crosswalk = {}
+        for line in CROSSWALK.read_text(encoding="utf-8").splitlines()[1:]:
+            fields = line.strip().split()
+            if len(fields) >= 3 and fields[0].isdigit() and fields[2].isdigit():
+                crosswalk[fields[0]] = fields[2]
+
         h, rows = sheet_rows(code_file)
         ci, c1, c2, c3 = (col(h, x) for x in ("行业代码", "一级行业名称", "二级行业名称", "三级行业名称"))
         code_map = {}
@@ -97,16 +104,16 @@ def main():
         stocks = {}
         for code, (_, industry_code) in latest.items():
             _, l2, l3 = code_map[industry_code]
-            sw_index_code = industry_code
+            sw_index_code = crosswalk.get(industry_code, "")
             symbol = ticker(code)
             if not symbol or not sw_index_code or not l2 or not l3:
                 continue
-            industries[(sw_index_code, l2, l3)].add(symbol)
+            industries[(industry_code, sw_index_code, l2, l3)].add(symbol)
             stocks[symbol] = {"l2": l2, "l3": l3}
 
         groups = [
-            {"swCode": sw_code, "l2": l2, "l3": l3, "codes": sorted(codes), "count": len(codes)}
-            for (sw_code, l2, l3), codes in sorted(industries.items())
+            {"industryCode": industry_code, "swCode": sw_code, "l2": l2, "l3": l3, "codes": sorted(codes), "count": len(codes)}
+            for (industry_code, sw_code, l2, l3), codes in sorted(industries.items())
         ]
         if len(groups) < 150 or len(stocks) < 3000:
             raise RuntimeError(f"Coverage check failed: {len(groups)} L3 groups / {len(stocks)} stocks")
@@ -114,9 +121,10 @@ def main():
         payload = {
             "schemaVersion": 1,
             "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-            "source": "申万研究站 SwClass2021 官方行业代码表与个股分类明细",
+            "source": "申万研究站 SwClass2021 官方行业分类与成分；指数代码为历史交叉表候选值，后续以申万官方指数成分核验",
             "stockCount": len(stocks),
             "industryCount": len(groups),
+            "indexCodeMappedCount": sum(1 for x in groups if x["swCode"]),
             "stocks": stocks,
             "industries": groups,
         }
