@@ -1,0 +1,19 @@
+name: Probe Tencent RS data endpoints
+
+on:
+  push:
+    paths:
+      - ".github/workflows/tencent-rs-probe.yml"
+      - "scripts/probe_tencent_rs.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe Tencent stock universe and adjusted K-line
+        run: python scripts/probe_tencent_rs.py
