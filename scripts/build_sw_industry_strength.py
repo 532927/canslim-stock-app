@@ -262,7 +262,7 @@ def main():
         "top10": ranked[:10],
     }
     temp = OUT_FILE.with_suffix(".json.tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\\n", encoding="utf-8")
+    temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     temp.replace(OUT_FILE)
     print(json.dumps({
         "tradeDate": trade_date,
