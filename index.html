@@ -202,7 +202,7 @@ function validateProxyPayload(target,bytes){
  if(lower.startsWith("<!doctype html")||lower.startsWith("<html")||lower.includes("failed to fetch")||lower.includes("access denied")||lower.includes("cloudflare")||lower.includes("too many requests"))throw new Error("返回了网页/限流信息，不是行情数据");
  if(target.includes("smartbox.gtimg.cn")){
   if(!/v_hint=/.test(text))throw new Error("腾讯搜索响应缺少 v_hint");
- }else if(target.includes("web.ifzq.gtimg.cn/appstock/app/fqkline/get")){
+ }else if(target.includes("ifzq.gtimg.cn/appstock/app/fqkline/get")){
   let j;try{j=JSON.parse(text)}catch(e){throw new Error("腾讯K线响应不是有效JSON")}
   const param=new URL(target).searchParams.get("param")||"",symbol=decodeURIComponent(param.split(",")[0]||"");
   const node=j?.data?.[symbol],rows=node?.qfqday||node?.day||node?.qfqweek||node?.week;
@@ -265,6 +265,7 @@ function readLocalData(key,maxAgeMs=30*24*60*60*1000){
 async function fetchTencentKlineUncached(symbol,periodType,count){
  const endpoints=[
   {base:"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",label:"腾讯标准K线",host:"web.ifzq.gtimg.cn"},
+  {base:"https://ifzq.gtimg.cn/appstock/app/fqkline/get",label:"腾讯备用域名K线",host:"ifzq.gtimg.cn"},
   {base:"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get",label:"腾讯备用K线",host:"proxy.finance.qq.com"}
  ];
  const errors=[];
@@ -282,7 +283,7 @@ async function fetchTencentKlineUncached(symbol,periodType,count){
   }catch(e){endpointCooldown.set(endpoint.host,Date.now()+45000);errors.push(endpoint.label+"："+(e.message||"连接失败"))}
  }
  try{
-  const fallbackUrl=endpoints[0].base+"?param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq");
+  const fallbackUrl="https://ifzq.gtimg.cn/appstock/app/fqkline/get?param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq");
   const r=await fetchThroughFreeProxy(fallbackUrl,10000),raw=await r.text();
   const body=raw.includes("=")?raw.slice(raw.indexOf("=")+1):raw,json=JSON.parse(body),node=json?.data?.[symbol];
   const rows=node?.["qfq"+periodType]||node?.[periodType]||[];
