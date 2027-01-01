@@ -693,61 +693,33 @@ async function analyzeInstitution(code){
    return out;
   };
   try{
-   let rows=[],latest="",previousRows=[],previous="";
-   const codeOf=x=>String(x.SECURITY_CODE||x.SECUCODE||x.STOCK_CODE||x["股票代码"]||"").replace(/\D/g,"");
-   let fundQueryErrors=[];
+   let rows=[],latest="";
+   const fundEndpoint="https://data.eastmoney.com/dataapi/zlsj/list";
    for(const date of quarterDates()){
-    let matched=[];
-    // 优先使用报告期 + 股票代码双条件，避免在庞大的报告期总表中只翻前40页。
-    const filters=[
-     "(REPORT_DATE='"+date+"')(SECURITY_CODE=\""+code+"\")",
-     "(SECURITY_CODE=\""+code+"\")(REPORT_DATE='"+date+"')"
-    ];
-    for(const filter of filters){
-     try{
-      const url=endpoint+"?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=500&source=WEB&client=WEB";
-      const json=await getJson(url);
-      const result=json?.result||json?.data||{};
-      const found=result?.data||[];
-      if(Array.isArray(found)){
-       matched=found.filter(x=>codeOf(x)===code);
-       if(matched.length)break;
-      }
-      if(json?.success===false||json?.code&&Number(json.code)!==0)fundQueryErrors.push(String(json?.message||json?.msg||"接口返回异常"));
-     }catch(e){fundQueryErrors.push(e.message||"组合条件查询失败")}
-    }
-    if(matched.length){rows=matched;latest=date;break;}
-    // 双条件未命中时，按报告期分页兜底；扩大页数上限，并记录真实接口错误。
-    try{
-     let page=1,totalPages=1;
-     do{
-      const filter="(REPORT_DATE='"+date+"')";
-      const url=endpoint+"?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber="+page+"&pageSize=500&sortTypes=1&sortColumns=SECURITY_CODE&source=WEB&client=WEB";
-      const json=await getJson(url);
-      const result=json?.result||json?.data||{};
-      const found=result?.data||[];
-      if(!Array.isArray(found)||!found.length)break;
-      matched=found.filter(x=>codeOf(x)===code);
-      if(matched.length)break;
-      const count=Number(result.count||result.total||0);
-      totalPages=count>0?Math.min(200,Math.ceil(count/500)):page;
-      page++;
-     }while(page<=totalPages&&page<=200);
-    }catch(e){fundQueryErrors.push(e.message||"报告期分页查询失败")}
-    if(matched.length){rows=matched;latest=date;break;}
+    let page=1,totalPages=1,matched=null;
+    do{
+     const params=new URLSearchParams({date,type:"1",zjc:"0",sortField:"HOULD_NUM",sortDirec:"1",pageNum:String(page),pageSize:"500",p:String(page),pageNo:String(page)});
+     const json=await getJson(fundEndpoint+"?"+params.toString());
+     if(json?.success===false||json?.code&&Number(json.code)!==0)throw new Error(String(json?.message||json?.msg||"东方财富基金持股汇总接口返回异常"));
+     const data=Array.isArray(json?.data)?json.data:[];
+     if(page===1)totalPages=Math.max(1,Math.min(100,Number(json?.pages)||1));
+     matched=data.find(x=>String(x.SECURITY_CODE||"").replace(/\\D/g,"")===code);
+     if(matched)break;
+     if(!data.length)break;
+     page++;
+    }while(page<=totalPages);
+    if(matched){rows=[matched];latest=date;break;}
    }
-   if(!rows.length)throw new Error(fundQueryErrors.length?"基金接口查询异常："+[...new Set(fundQueryErrors)].slice(0,2).join("；"):"接口可访问，但近三年报告期未找到该股票记录；请检查接口筛选规则或字段映射");
-   const getNum=(x,keys)=>{for(const k of keys){const v=x[k];if(v!==undefined&&v!==null&&v!==""&&Number.isFinite(Number(v)))return Number(v)}return null};
-   const sharesKeys=["HOLD_NUM","HOLDING_NUM","持股数量","持股数"];
-   const valueKeys=["HOLD_MARKET_CAP","HOLD_MV","持股市值"];
-   const shares=rows.reduce((a,x)=>a+(getNum(x,sharesKeys)||0),0);
-   const value=rows.reduce((a,x)=>a+(getNum(x,valueKeys)||0),0);
-   const fundIds=rows.map(x=>x.FUND_CODE||x.ORG_CODE||x.FUND_NAME||x.ORG_NAME).filter(Boolean);
-   const fundCount=new Set(fundIds).size||rows.length;
-   const fmt=n=>n>=1e8?(n/1e8).toFixed(2)+"亿股":n>=1e4?(n/1e4).toFixed(2)+"万股":n.toFixed(0)+"股";
+   if(!rows.length)throw new Error("已成功查询基金持股汇总表，但近三年报告期没有该股票记录；一季报和三季报不披露基金全部持仓，建议重点核对半年报和年报");
+   const x=rows[0];
+   const n=v=>v===undefined||v===null||v===""?null:Number(v);
+   const fundCount=n(x.HOULD_NUM);
+   const shares=n(x.TOTAL_SHARES);
+   const value=n(x.HOLD_VALUE);
+   const fmt=v=>v===null?"未披露":v>=1e8?(v/1e8).toFixed(2)+"亿股":v>=1e4?(v/1e4).toFixed(2)+"万股":v.toFixed(0)+"股";
    fundState.ok=true;fundState.date=latest;
-   fundState.html='<div class="metric"><span class="muted">公募基金 · '+latest+'</span><b>'+fundCount+'只基金</b><span class="muted">'+(rows.some(x=>getNum(x,sharesKeys)!==null)?"合计持股 "+fmt(shares):"持股数量字段未返回")+'</span><span class="muted">'+(rows.some(x=>getNum(x,valueKeys)!==null)?"持仓市值 "+(value/1e8).toFixed(2)+"亿元":"持仓市值字段未返回")+'</span><span class="muted">统计该报告期披露记录；不代表实时持仓</span></div>';
-  }catch(e){fundState.error=e.message||"基金接口异常";fundState.html='<div class="metric"><span class="muted">公募基金</span><b>无法判断</b><span class="muted">'+fundState.error+'</span></div>'}
+   fundState.html='<div class="metric"><span class="muted">公募基金 · '+latest+'</span><b>'+(fundCount===null?"基金家数未披露":fundCount+"只基金")+'</b><span class="muted">持股总数：'+fmt(shares)+'</span><span class="muted">持仓市值：'+(value===null?"未披露":(value/1e8).toFixed(2)+"亿元")+'</span><span class="muted">持股变化：'+String(x.HOLDCHA||"未披露")+(x.HOLDCHA_RATIO!==undefined&&x.HOLDCHA_RATIO!==null?" · "+x.HOLDCHA_RATIO+"%":"")+'</span><span class="muted">统计该报告期披露汇总；基金一季报、三季报不披露全部持仓</span></div>';
+    }catch(e){fundState.error=e.message||"基金接口异常";fundState.html='<div class="metric"><span class="muted">公募基金</span><b>无法判断</b><span class="muted">'+fundState.error+'</span></div>'}
   try{
    const filter='(SECURITY_CODE="'+code+'")';
    const params="&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=100&sortTypes=-1,1&sortColumns=END_DATE,HOLDER_RANK&source=WEB&client=WEB";
