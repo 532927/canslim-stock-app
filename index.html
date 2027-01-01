@@ -66,7 +66,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="metric"><span class="muted">权益乘数 EM</span><b>等待分析</b><span class="muted">最近两年均≤1.5</span></div>
 </div>
 <p class="status" id="fundamentalStatus">尚未分析。财务数据来自公开财报接口，披露可能存在延迟。</p>
-<p class="notice" id="fundamentalDetail">只使用扣非净利润字段；若数据源未提供该字段，不会改用普通净利润替代。</p>
+<p class="notice" id="fundamentalDetail">C/A增长只使用扣非净利润。FCF按经营活动现金流净额减购建固定资产、无形资产及其他长期资产支付的现金计算；FCF/净利润使用归母普通净利润，缺少原始字段则不判定。</p>
 </section>
 
 <section class="panel" id="nsPanel">
@@ -864,7 +864,7 @@ async function evaluateAnnualQuality(code,incomeRows){
  }catch(e){}
  const heavy=isHeavyAssetIndustry(industry),returnKey=heavy?"ROIC":"ROE";
  const years=[...merged.keys()].filter(y=>cashByYear.has(y)&&incomeByYear.has(y)).sort((a,b)=>b-a).slice(0,2);
- if(years.length<2)return {known:false,heavy,industry,returnKey,years,reason:"缺少最近两个完整年度的财务指标、现金流量表或利润表"};
+ if(years.length<2||years[0]-years[1]!==1)return {known:false,heavy,industry,returnKey,years,reason:"缺少连续两个完整年度的财务指标、现金流量表或利润表"};
  const rows=years.map(year=>{
   const ratio=merged.get(year),cash=cashByYear.get(year),income=incomeByYear.get(year);
   const roe=financialNumber(ratio,["ROEJQ","ROE_WEIGHT","ROE_AVG","ROE","ROE_WEIGHTED"]);
