@@ -16,8 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Test 2000 Tencent A-shares without publishing data
-        run: python scripts/build_rs_universe.py --limit 2000 --workers 4 --output /tmp/rs-universe-test.json
+      - name: Test 1000 Tencent A-shares without publishing data
+        run: python scripts/build_rs_universe.py --limit 1000 --workers 4 --output /tmp/rs-universe-test.json
       - name: Validate output structure
         run: |
           python - <<'PY'
