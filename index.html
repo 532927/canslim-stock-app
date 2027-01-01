@@ -572,7 +572,7 @@ async function analyzeFundamentals(code){
    const filter='(SECUCODE="'+code+suffix+'")';
    const url="https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=RPT_F10_FINANCE_GINCOME&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=40&sortTypes=-1&sortColumns=REPORT_DATE&source=HSF10&client=PC";
    const cacheKey="fundamentals-"+code;
-   let rows=null;
+   let rows=null,fromCache=false;
    try{
     const response=await fetchThroughFreeProxy(url,16000),json=await response.json();
     rows=json?.result?.data||json?.data?.data||json?.data;
@@ -581,14 +581,13 @@ async function analyzeFundamentals(code){
    }catch(error){
     const cached=readLocalData(cacheKey,7*24*60*60*1000);
     if(!cached)throw error;
-    rows=cached.data;
+    rows=cached.data;fromCache=true;
     $("fundamentalStatus").textContent="实时财报接口暂不可用，正在使用本地缓存（可能不是最新）。";
    }
    const result=evaluateFinancialRows(rows);
    if(!result.c&&!result.a.length)throw new Error("未找到扣非净利润字段或有效报告期；该公司/接口可能暂不支持");
    renderFundamentalResult(result,code);
-   const cached=readLocalData(cacheKey,7*24*60*60*1000);
-   if(cached&&Date.now()-cached.savedAt>0)$("fundamentalStatus").textContent=code+" · 财报数据已分析；报告披露日期以数据源为准。";
+   $("fundamentalStatus").textContent=code+(fromCache?" · 使用本地缓存财报（非最新）":" · 财报数据读取成功")+"；报告披露日期以数据源为准。";
   }catch(e){
    $("fundamentalGrid").innerHTML='<div class="metric"><span class="muted">C · 当季盈利</span><b>无法判断</b><span class="muted">没有足够可靠的扣非数据</span></div><div class="metric"><span class="muted">A · 年度盈利</span><b>无法判断</b><span class="muted">没有足够可靠的扣非数据</span></div>';
    $("fundamentalStatus").textContent="财报读取失败："+(e.message||"网络异常")+"。可稍后重试；不会用普通净利润代替扣非净利润。";
