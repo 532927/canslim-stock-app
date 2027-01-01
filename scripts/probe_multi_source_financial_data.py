@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Probe independent A-share data sources before adding them to production calculations.
-
-This is a schema/availability test only. It does not mark any CAN SLIM rule as passed.
-"""
+"""Compact cross-source schema and annual-value probe; never produces screening passes."""
 import json
 import re
 import time
@@ -16,21 +13,22 @@ OUT = ROOT / "data" / "financial_source_probe.json"
 STOCKS = {"600519": "600519.SH", "000538": "000538.SZ"}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
 HEADERS = {"User-Agent": UA, "Accept": "application/json,text/plain,*/*"}
+REPORTS = {
+    "income": ("RPT_F10_FINANCE_GINCOME", ("DEDUCT_PARENT_NETPROFIT", "PARENT_NETPROFIT")),
+    "main": ("RPT_F10_FINANCE_MAINFINADATA", ("ROEJQ", "ROIC")),
+    "dupont": ("RPT_F10_FINANCE_DUPONT", ("EQUITY_MULTIPLIER",)),
+    "cashflow": ("RPT_F10_FINANCE_GCASHFLOW", ("NETCASH_OPERATE", "CONSTRUCT_LONG_ASSET")),
+}
 
 def get(url, headers=None, timeout=25):
     req = urllib.request.Request(url, headers={**HEADERS, **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
-        return r.status, raw, r.headers.get("Content-Type", "")
+        return r.status, r.read(), r.headers.get("Content-Type", "")
 
-def eastmoney(secucode, report):
-    params = {
-        "reportName": report, "columns": "ALL",
-        "filter": f'(SECUCODE="{secucode}")',
-        "pageNumber": "1", "pageSize": "40",
-        "sortTypes": "-1", "sortColumns": "REPORT_DATE",
-        "source": "HSF10", "client": "PC",
-    }
+def eastmoney(secucode, report, wanted):
+    params = {"reportName": report, "columns": "ALL", "filter": f'(SECUCODE="{secucode}")',
+              "pageNumber": "1", "pageSize": "40", "sortTypes": "-1",
+              "sortColumns": "REPORT_DATE", "source": "HSF10", "client": "PC"}
     url = "https://datacenter.eastmoney.com/securities/api/data/v1/get?" + urllib.parse.urlencode(params)
     status, raw, ctype = get(url, {"Referer": "https://emweb.securities.eastmoney.com/"})
     obj = json.loads(raw.decode("utf-8-sig"))
@@ -40,69 +38,133 @@ def eastmoney(secucode, report):
         rows = obj["data"].get("data")
     if rows is None and isinstance(obj.get("data"), list):
         rows = obj["data"]
-    rows = rows if isinstance(rows, list) else []
-    annual = [x for x in rows if str(x.get("REPORT_DATE") or x.get("REPORTDATE") or "")[5:10] == "12-31"]
+    if not isinstance(rows, list):
+        raise RuntimeError("unexpected Eastmoney response shape")
+    annual = {}
+    all_fields = set()
+    for row in rows:
+        all_fields.update(row.keys())
+        date = str(row.get("REPORT_DATE") or row.get("REPORTDATE") or "")[:10]
+        if len(date) == 10 and date[5:] == "12-31":
+            annual[date[:4]] = {k: row.get(k) for k in wanted}
     return {"http": status, "contentType": ctype, "rowCount": len(rows),
-            "annualCount": len(annual), "fieldNames": sorted({k for x in rows[:5] for k in x}),
-            "annualSamples": annual[:2]}
+            "annualCount": len(annual), "hasFields": [k for k in wanted if k in all_fields],
+            "annual": {y: annual[y] for y in sorted(annual)[-5:]}}
+
+def ths_number(value):
+    if value is None or value is False:
+        return None
+    s = str(value).strip().replace(",", "")
+    if not s or s in ("-", "--", "N/A"):
+        return None
+    multiplier = 1.0
+    if s.endswith("亿"):
+        multiplier, s = 1e8, s[:-1]
+    elif s.endswith("万"):
+        multiplier, s = 1e4, s[:-1]
+    elif s.endswith("%"):
+        return float(s[:-1]) / 100
+    try:
+        return float(s) * multiplier
+    except ValueError:
+        return None
 
 def tonghuashun(code):
     url = f"https://basic.10jqka.com.cn/api/stock/finance/{code}_main.json"
     status, raw, ctype = get(url, {"Referer": f"https://basic.10jqka.com.cn/{code}/finance.html"})
-    text = raw.decode("utf-8-sig", errors="replace")
-    try:
-        obj = json.loads(text)
-    except Exception:
-        # Some responses may be wrapped as a JavaScript assignment.
-        match = re.search(r"(\{.*\})", text, re.S)
-        obj = json.loads(match.group(1)) if match else None
-    def find_keys(value, depth=0):
-        found = set()
-        if depth > 5:
-            return found
-        if isinstance(value, dict):
-            found.update(value.keys())
-            for child in list(value.values())[:30]:
-                found.update(find_keys(child, depth + 1))
-        elif isinstance(value, list):
-            for child in value[:10]:
-                found.update(find_keys(child, depth + 1))
-        return found
+    obj = json.loads(raw.decode("utf-8-sig"))
+    flash = obj.get("flashData")
+    if isinstance(flash, str):
+        flash = json.loads(flash)
+    if not isinstance(flash, dict):
+        raise RuntimeError("Tonghuashun flashData missing or unrecognized")
+    titles = flash.get("title") or []
+    years = flash.get("year") or []
+    labels = {x[0]: i for i, x in enumerate(titles) if isinstance(x, list) and x}
+    year_values = years[0] if years and isinstance(years[0], list) else []
+    mapping = {
+        "netProfit": "净利润",
+        "deductParentNetProfit": "扣非净利润",
+        "deductGrowth": "扣非净利润同比增长率",
+        "roe": "净资产收益率",
+        "roeDiluted": "净资产收益率-摊薄",
+        "equityDebtRatio": "产权比率",
+        "debtAssetRatio": "资产负债率",
+    }
+    annual = {}
+    for col, year in enumerate(year_values):
+        row = {}
+        for out_key, label in mapping.items():
+            idx = labels.get(label)
+            values = years[idx] if idx is not None and idx < len(years) else []
+            raw_value = values[col] if col < len(values) else None
+            row[out_key] = {"raw": raw_value, "value": ths_number(raw_value)}
+        annual[str(year)] = row
     return {"http": status, "contentType": ctype, "bytes": len(raw),
-            "rootType": type(obj).__name__, "fieldNames": sorted(find_keys(obj)),
-            "sample": obj if isinstance(obj, (dict, list)) else text[:1500]}
+            "titleCount": len(titles), "yearCount": len(year_values),
+            "availableMetrics": list(mapping.values()) if labels else [],
+            "annual": {y: annual[y] for y in sorted(annual)[-5:]}}
 
 def tencent_quote(code):
     prefix = "sh" if code.startswith(("6", "9")) else "sz"
-    url = f"https://qt.gtimg.cn/q={prefix}{code}"
-    status, raw, ctype = get(url, {"Referer": "https://gu.qq.com/"})
+    status, raw, ctype = get(f"https://qt.gtimg.cn/q={prefix}{code}", {"Referer": "https://finance.qq.com/"})
     text = raw.decode("gbk", errors="replace")
     payload = text.split('"', 2)[1] if '"' in text else text
     fields = payload.split("~")
     return {"http": status, "contentType": ctype, "fieldCount": len(fields),
-            "sampleFields": fields[:12], "quoteOnly": True}
+            "quoteName": fields[1] if len(fields) > 1 else None,
+            "quoteCode": fields[2] if len(fields) > 2 else None,
+            "lastPrice": fields[3] if len(fields) > 3 else None,
+            "quoteOnly": True}
+
+def compare(ths, em):
+    out = {}
+    for year, t in ths.get("annual", {}).items():
+        e = em.get("income", {}).get("annual", {}).get(year, {})
+        m = em.get("main", {}).get("annual", {}).get(year, {})
+        pairs = {
+            "deductParentNetProfit": (t.get("deductParentNetProfit", {}).get("value"), e.get("DEDUCT_PARENT_NETPROFIT")),
+            "parentNetProfit": (t.get("netProfit", {}).get("value"), e.get("PARENT_NETPROFIT")),
+            "ROE": (t.get("roe", {}).get("value"), m.get("ROEJQ")),
+        }
+        metrics = {}
+        for key, (a, b) in pairs.items():
+            try:
+                av, bv = float(a), float(b)
+                diff = abs(av - bv) / max(abs(bv), 1e-9)
+                metrics[key] = {"ths": av, "eastmoney": bv, "relativeDiff": round(diff, 8),
+                                "within1pct": diff <= 0.01}
+            except (TypeError, ValueError):
+                metrics[key] = {"ths": a, "eastmoney": b, "within1pct": None}
+        out[year] = metrics
+    return out
 
 def main():
     report = {"generatedAt": datetime.now(timezone.utc).isoformat(),
-              "purpose": "source availability/schema probe; not production screening data",
+              "purpose": "compact source availability, schema and same-year value cross-check; not screening data",
               "stocks": {}}
     for code, secucode in STOCKS.items():
-        item = {}
-        for name, fn in (
-            ("eastmoney_income", lambda: eastmoney(secucode, "RPT_F10_FINANCE_GINCOME")),
-            ("eastmoney_main", lambda: eastmoney(secucode, "RPT_F10_FINANCE_MAINFINADATA")),
-            ("eastmoney_dupont", lambda: eastmoney(secucode, "RPT_F10_FINANCE_DUPONT")),
-            ("eastmoney_cashflow", lambda: eastmoney(secucode, "RPT_F10_FINANCE_GCASHFLOW")),
-            ("tonghuashun_main", lambda: tonghuashun(code)),
-            ("tencent_quote", lambda: tencent_quote(code)),
-        ):
+        item = {"eastmoney": {}, "tonghuashun": None, "tencent": None}
+        for key, (name, fields) in REPORTS.items():
             try:
-                item[name] = fn()
+                item["eastmoney"][key] = eastmoney(secucode, name, fields)
             except Exception as exc:
-                item[name] = {"error": f"{type(exc).__name__}: {exc}"[:500]}
-            time.sleep(0.25)
+                item["eastmoney"][key] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+            time.sleep(0.2)
+        try:
+            item["tonghuashun"] = tonghuashun(code)
+        except Exception as exc:
+            item["tonghuashun"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+        try:
+            item["tencent"] = tencent_quote(code)
+        except Exception as exc:
+            item["tencent"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+        item["crossCheck"] = compare(item["tonghuashun"] or {}, item["eastmoney"])
         report["stocks"][code] = item
-        print(json.dumps({"code": code, "results": {k: {x:y for x,y in v.items() if x not in ("annualSamples","sample","sampleFields")} for k,v in item.items()}}, ensure_ascii=False))
+        print(json.dumps({"code": code, "crossCheck": item["crossCheck"],
+                          "ths": {k: v for k, v in (item["tonghuashun"] or {}).items() if k != "annual"},
+                          "tencent": item["tencent"]}, ensure_ascii=False))
+        time.sleep(0.3)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(json.dumps({"output": str(OUT), "bytes": OUT.stat().st_size}, ensure_ascii=False))
