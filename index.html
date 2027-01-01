@@ -39,7 +39,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </div></div>
 <div class="info"><span id="stockInfo">尚未加载股票</span><span id="dataInfo">前复权 · 对数刻度</span></div>
 <p class="notice" id="selection">输入6位股票代码后查询。日K加载约600根，周K加载约260根。</p>
-<p class="status" id="status">数据来源：腾讯财经公开历史行情接口；接口可能限流或调整。</p>
+<p class="status" id="status">数据来源：腾讯财经公开历史行情接口，经免费跨域中转读取；可能限流或调整。</p>
 </section>
 <section class="panel">
 <strong>大盘趋势 · 沪深300 / 中证500 / 上证指数</strong>
@@ -83,8 +83,8 @@ async function searchStocks(){
  box.classList.add("show");box.innerHTML='<div class="search-result">正在通过腾讯财经搜索…</div>';$("search").disabled=true;
  try{
   const url="https://smartbox.gtimg.cn/s3/?v=2&t=all&c=10&q="+encodeURIComponent(q);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
-  let raw;try{const r=await fetch(url,{cache:"no-store",signal:controller.signal});if(!r.ok)throw new Error("HTTP "+r.status);const bytes=await r.arrayBuffer();try{raw=new TextDecoder("gbk").decode(bytes)}catch(e){raw=new TextDecoder().decode(bytes)}}finally{clearTimeout(timer)}
+  const r=await fetchThroughFreeProxy(url,15000);
+  const bytes=await r.arrayBuffer();let raw;try{raw=new TextDecoder("gbk").decode(bytes)}catch(e){raw=new TextDecoder().decode(bytes)}
   const items=getStockItems(raw).slice(0,10);
   if(!items.length)throw new Error("腾讯财经没有找到匹配的A股，请换个关键词或直接输入6位代码");
   box.innerHTML="";
@@ -95,18 +95,33 @@ async function searchStocks(){
 function exponentialAverage(data,n){const out=Array(data.length).fill(null);if(data.length<n)return out;let seed=0;for(let i=0;i<n;i++)seed+=data[i].close;let prev=seed/n;out[n-1]=prev;const alpha=2/(n+1);for(let i=n;i<data.length;i++){prev=data[i].close*alpha+prev*(1-alpha);out[i]=prev}return out}
 function volumeAverage(data,n){const out=Array(data.length).fill(null);let sum=0;for(let i=0;i<data.length;i++){sum+=data[i].volume||0;if(i>=n)sum-=data[i-n].volume||0;if(i>=n-1)out[i]=sum/n}return out}
 function bollinger(data,n=20,mult=2){const mid=Array(data.length).fill(null),upper=Array(data.length).fill(null),lower=Array(data.length).fill(null);for(let i=n-1;i<data.length;i++){let sum=0;for(let j=i-n+1;j<=i;j++)sum+=data[j].close;const avg=sum/n;let variance=0;for(let j=i-n+1;j<=i;j++)variance+=(data[j].close-avg)**2;const sd=Math.sqrt(variance/n);mid[i]=avg;upper[i]=avg+mult*sd;lower[i]=avg-mult*sd}return {mid,upper,lower}}
+async function fetchThroughFreeProxy(target,timeoutMs=15000){
+ const candidates=[
+  "https://proxy.cors.dev/"+target,
+  "https://api.allorigins.win/raw?url="+encodeURIComponent(target)
+ ];
+ const errors=[];
+ for(const proxyUrl of candidates){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const response=await fetch(proxyUrl,{cache:"no-store",credentials:"omit",signal:controller.signal});
+   if(!response.ok)throw new Error("HTTP "+response.status);
+   return response;
+  }catch(e){
+   errors.push((proxyUrl.includes("cors.dev")?"cors.dev":"AllOrigins")+": "+(e.name==="AbortError"?"连接超时":e.message||"网络异常"));
+  }finally{clearTimeout(timer)}
+ }
+ throw new Error("免费数据中转暂不可用（"+errors.join("；")+"）");
+}
 async function fetchTencentKline(symbol,periodType,count){
  const url="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq");
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
  try{
-  const r=await fetch(url,{cache:"no-store",signal:controller.signal});
-  if(!r.ok)throw new Error("HTTP "+r.status);
+  const r=await fetchThroughFreeProxy(url,15000);
   const json=await r.json(),node=json?.data?.[symbol];
   const rows=node?.["qfq"+periodType]||node?.[periodType]||[];
   if(!Array.isArray(rows)||!rows.length)throw new Error("腾讯接口未返回K线数据");
   return rows.map(x=>Array.isArray(x)?x.join(","):String(x));
- }catch(e){if(e.name==="AbortError")throw new Error("腾讯财经连接超时（12秒）");throw new Error("腾讯财经行情接口失败："+(e.message||"网络异常"))}
- finally{clearTimeout(timer)}
+ }catch(e){throw new Error("行情请求失败："+(e.message||"网络异常"))}
 }
 async function loadMarketIndex(code,canvasId,infoId,name){
  const symbol="sh"+code,rows=await fetchTencentKline(symbol,"day",260);
