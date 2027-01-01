@@ -42,9 +42,26 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="status">数据来源：腾讯财经公开历史行情接口，经免费跨域中转读取；可能限流或调整。</p>
 </section>
 <section class="panel">
+<strong>实时行情数据</strong>
+<div class="info" style="align-items:center;margin:10px 0">
+<label for="quoteSource">行情来源</label>
+<select id="quoteSource" style="background:#0e1828;color:#fff;border:1px solid #344762;border-radius:9px;padding:10px;flex:1;min-width:0">
+<option value="eastmoney">东方财富</option><option value="tencent" selected>腾讯财经</option><option value="ths">同花顺（实验接口）</option>
+</select>
+<button id="refreshQuotes">刷新行情</button>
+</div>
+<div class="grid" id="quoteGrid">
+<div class="metric"><span class="muted">上证指数</span><b>--</b><span class="muted">等待行情</span></div>
+<div class="metric"><span class="muted">沪深300</span><b>--</b><span class="muted">等待行情</span></div>
+<div class="metric"><span class="muted">中证500</span><b>--</b><span class="muted">等待行情</span></div>
+<div class="metric"><span class="muted">当前个股</span><b>--</b><span class="muted">搜索股票后显示</span></div>
+</div>
+<p class="status" id="quoteStatus">选择数据源后获取行情；数据可能存在延迟。</p>
+</section>
+<section class="panel">
 <strong>大盘趋势 · 沪深300 / 中证500 / 上证指数</strong>
-<p class="notice">日K · EMA20 · BOLL(20, 2) · 用于观察市场方向与波动区间</p>
-<div class="chart-tools"><span class="zoom-label" id="hs300ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('hs300Chart',-30)" aria-label="放大沪深300">＋</button><button onclick="zoomMarket('hs300Chart',30)" aria-label="缩小沪深300">－</button><button onclick="zoomMarket('hs300Chart',1000)" aria-label="显示全部沪深300" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:10px"><canvas id="hs300Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#f2c14e">EMA20</span><span style="--c:#55a7ff">BOLL上轨</span><span style="--c:#9b8cff">BOLL中轨</span><span style="--c:#55a7ff">BOLL下轨</span></div></div>
+<p class="notice">日K · EMA20 / EMA50 / EMA200 · 指数点数及涨跌数据见上方行情卡片</p>
+<div class="chart-tools"><span class="zoom-label" id="hs300ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('hs300Chart',-30)" aria-label="放大沪深300">＋</button><button onclick="zoomMarket('hs300Chart',30)" aria-label="缩小沪深300">－</button><button onclick="zoomMarket('hs300Chart',1000)" aria-label="显示全部沪深300" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:10px"><canvas id="hs300Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#f2c14e">EMA20</span><span style="--c:#55a7ff">EMA50</span><span style="--c:#b18cff">EMA200</span></div></div>
 <div class="info"><span>沪深300（000300）</span><span id="hs300Info">正在加载…</span></div>
 <div class="chart-tools"><span class="zoom-label" id="zz500ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('zz500Chart',-30)" aria-label="放大中证500">＋</button><button onclick="zoomMarket('zz500Chart',30)" aria-label="缩小中证500">－</button><button onclick="zoomMarket('zz500Chart',1000)" aria-label="显示全部中证500" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="zz500Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#f2c14e">EMA20</span><span style="--c:#55a7ff">BOLL上轨</span><span style="--c:#9b8cff">BOLL中轨</span><span style="--c:#55a7ff">BOLL下轨</span></div></div>
 <div class="info"><span>中证500（000905）</span><span id="zz500Info">正在加载…</span></div><div class="chart-tools"><span class="zoom-label" id="shChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('shChart',-30)" aria-label="放大上证指数">＋</button><button onclick="zoomMarket('shChart',30)" aria-label="缩小上证指数">－</button><button onclick="zoomMarket('shChart',1000)" aria-label="显示全部上证指数" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="shChart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#f2c14e">EMA20</span><span style="--c:#55a7ff">BOLL上轨</span><span style="--c:#9b8cff">BOLL中轨</span><span style="--c:#55a7ff">BOLL下轨</span></div></div><div class="info"><span>上证指数（000001）</span><span id="shInfo">正在加载…</span></div>
@@ -129,7 +146,19 @@ async function loadMarketIndex(code,canvasId,infoId,name){
  if(data.length<20)throw new Error(name+"历史数据不足");
  drawMarketChart($(canvasId),data);$(infoId).textContent="腾讯财经 · 截至 "+data[data.length-1].date+" · "+data.length+"根";
 }
-const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100};function zoomMarket(id,delta){marketZoom[id]=Math.max(30,Math.min(260,(marketZoom[id]||100)+delta));const data=marketChartData[id];if(data)drawMarketChart($(id),data);const label=$(id+"ZoomLabel");if(label)label.textContent="显示最近"+marketZoom[id]+"根"}function drawMarketChart(canvas,allData){marketChartData[canvas.id]=allData;const data=allData.slice(-marketZoom[canvas.id]),ctx=canvas.getContext("2d"),dpr=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);const left=49,right=8,top=12,bottom=22,pw=w-left-right,ph=h-top-bottom,n=data.length,step=pw/n,cw=Math.max(1,Math.min(5,step*.65));const ema=exponentialAverage(data,20),bb=bollinger(data,20,2);const all=[];data.forEach(x=>all.push(x.low,x.high));bb.upper.forEach(v=>{if(v!==null)all.push(v)});bb.lower.forEach(v=>{if(v!==null)all.push(v)});const min=Math.min(...all),max=Math.max(...all),pad=(max-min)*.06||1,lo=min-pad,hi=max+pad,y=v=>top+(hi-v)/(hi-lo)*ph;ctx.font="10px sans-serif";ctx.textAlign="right";ctx.fillStyle="#91a0b7";ctx.strokeStyle="#23334a";for(let j=0;j<=4;j++){const yy=top+j*ph/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillText((hi-j*(hi-lo)/4).toFixed(0),left-5,yy+3)}function line(vals,color,width=1.2){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;let started=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step;if(!started){ctx.moveTo(x,y(v));started=true}else ctx.lineTo(x,y(v))});ctx.stroke()}line(bb.upper,"#55a7ff");line(bb.mid,"#9b8cff");line(bb.lower,"#55a7ff");line(ema,"#f2c14e",1.5);data.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});ctx.fillStyle="#91a0b7";ctx.textAlign="center";[0,Math.floor((n-1)/2),n-1].forEach(i=>ctx.fillText(data[i].date.slice(0,7),left+(i+.5)*step,h-5))}
+const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100};function zoomMarket(id,delta){marketZoom[id]=Math.max(30,Math.min(260,(marketZoom[id]||100)+delta));const data=marketChartData[id];if(data)drawMarketChart($(id),data);const label=$(id+"ZoomLabel");if(label)label.textContent="显示最近"+marketZoom[id]+"根"}function drawMarketChart(canvas,allData){
+ marketChartData[canvas.id]=allData;const data=allData.slice(-marketZoom[canvas.id]),ctx=canvas.getContext("2d"),dpr=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
+ const left=49,right=8,top=12,bottom=22,pw=w-left-right,ph=h-top-bottom,n=data.length,step=pw/n,cw=Math.max(1,Math.min(5,step*.65));
+ const e20=exponentialAverage(allData,20).slice(-n),e50=exponentialAverage(allData,50).slice(-n),e200=exponentialAverage(allData,200).slice(-n);
+ const vals=[];data.forEach(x=>vals.push(x.low,x.high));[e20,e50,e200].forEach(a=>a.forEach(v=>{if(v!==null)vals.push(v)}));
+ const min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.06||1,lo=min-pad,hi=max+pad,y=v=>top+(hi-v)/(hi-lo)*ph;
+ ctx.font="10px sans-serif";ctx.textAlign="right";ctx.fillStyle="#91a0b7";ctx.strokeStyle="#23334a";
+ for(let j=0;j<=4;j++){const yy=top+j*ph/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillText((hi-j*(hi-lo)/4).toFixed(0),left-5,yy+3)}
+ function line(vals,color,width=1.3){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;let begun=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step;if(!begun){ctx.moveTo(x,y(v));begun=true}else ctx.lineTo(x,y(v))});ctx.stroke()}
+ line(e20,"#f2c14e",1.5);line(e50,"#55a7ff",1.5);line(e200,"#b18cff",1.5);
+ data.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});
+ ctx.fillStyle="#91a0b7";ctx.textAlign="center";[0,Math.floor((n-1)/2),n-1].forEach(i=>ctx.fillText(data[i].date.slice(0,7),left+(i+.5)*step,h-5));
+}
 async function loadMarket(){const tasks=[["000300","hs300Chart","hs300Info","沪深300"],["000905","zz500Chart","zz500Info","中证500"],["000001","shChart","shInfo","上证指数"]];$("marketStatus").textContent="正在连接腾讯财经行情…";tasks.forEach(t=>$(t[2]).textContent="正在加载腾讯财经数据…");const results=await Promise.allSettled(tasks.map(async t=>{try{await loadMarketIndex(...t)}catch(e){$(t[2]).textContent="加载失败："+(e.message||"网络异常");throw new Error(t[3]+"："+(e.message||"网络异常"))}}));const errors=results.filter(x=>x.status==="rejected").map(x=>x.reason.message);$("marketStatus").textContent=errors.length?"腾讯行情加载异常："+errors.join("；"):"腾讯财经：三个指数行情加载成功。";}
 function fmt(v){return Number(v).toFixed(2)}
 async function loadKline(){
@@ -171,12 +200,55 @@ function drawChart(){
  const labels=[0,Math.floor((n-1)/2),n-1];ctx.fillStyle="#91a0b7";ctx.textAlign="center";labels.forEach(i=>{const x=left+(i+.5)*step;ctx.fillText(shown[i].date.slice(0,7),x,h-5)});
  $("zoomLabel").textContent="当前显示 "+n+" 根K线";
 }
+
+const indexQuoteDefs=[{code:"000001",name:"上证指数",ths:"1A0001"},{code:"000300",name:"沪深300",ths:"1A000300"},{code:"000905",name:"中证500",ths:"1A000905"}];
+function marketId(code){return /^(6|5|9)/.test(code)?"1":"0"}
+function parseTencentQuotes(raw){
+ const out={};for(const m of raw.matchAll(/v_([a-z0-9]+)="([^"]*)"/gi)){const p=m[2].split("~");if(p.length<33)continue;const code=p[2]||m[1].slice(-6);out[code]={code,name:p[1],price:Number(p[3]),prev:Number(p[4]),open:Number(p[5]),volume:Number(p[6]),change:Number(p[31]),pct:Number(p[32]),high:Number(p[33]),low:Number(p[34]),amount:Number(p[37]||p[36]||0)}}return out;
+}
+async function getTencentQuotes(codes){
+ const symbols=codes.map(c=>{const index=indexQuoteDefs.find(x=>x.code===c);return index?({"000001":"sh000001","000300":"sh000300","000905":"sh000905"}[c]):tencentSymbol(c)}).join(",");
+ const r=await fetchThroughFreeProxy("https://qt.gtimg.cn/q="+symbols,15000),raw=new TextDecoder("gbk").decode(await r.arrayBuffer());return parseTencentQuotes(raw);
+}
+async function getEastmoneyQuotes(codes){
+ const secids=codes.map(c=>marketId(c)+"."+c).join(",");
+ const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f2,f3,f4,f5,f6,f12,f13,f14,f17,f18&secids="+secids;
+ const r=await fetchThroughFreeProxy(url,15000),j=await r.json(),rows=j?.data?.diff||[];const out={};
+ rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18)}});return out;
+}
+function unwrapThs(raw){const i=raw.indexOf("("),j=raw.lastIndexOf(")");if(i>=0&&j>i){try{return JSON.parse(raw.slice(i+1,j))}catch(e){}}try{return JSON.parse(raw)}catch(e){return null}}
+async function getThsOne(code){
+ const index=indexQuoteDefs.find(x=>x.code===code),symbol=index?index.ths:code;
+ const r=await fetchThroughFreeProxy("https://d.10jqka.com.cn/v2/realhead/hs_"+symbol+"/last.js",15000),obj=unwrapThs(await r.text()),items=obj?.items||obj?.data?.items||{};
+ const pick=(keys)=>{for(const k of keys){const v=Number(items[k]);if(Number.isFinite(v)&&v!==0)return v}return null};
+ const price=pick(["10","3","last","price","最新价"]),prev=pick(["6","preClose","昨收"]),change=pick(["4","change","涨跌"]),pct=pick(["5","zdf","涨跌幅"]);
+ if(price===null)throw new Error("同花顺未返回可识别的最新价字段");
+ return {code,name:index?.name||items["1"]||code,price,prev,change:change??(prev!==null?price-prev:null),pct:pct??(prev?((price-prev)/prev*100):null),open:pick(["7","openPrice"]),high:pick(["8"]),low:pick(["9"]),volume:pick(["13"]),amount:pick(["14"])};
+}
+async function getThsQuotes(codes){const out={};for(const code of codes){out[code]=await getThsOne(code)}return out}
+function fmtQuote(v){return Number.isFinite(v)?v.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}):"--"}
+function quoteCard(q,label){
+ const up=Number(q.pct)>0,down=Number(q.pct)<0,color=up?"#f07878":down?"#35c99a":"#d5deea";
+ const change=(q.change==null?"--":(q.change>0?"+":"")+fmtQuote(q.change)),pct=(q.pct==null?"--":(q.pct>0?"+":"")+fmtQuote(q.pct)+"%");
+ return '<div class="metric"><span class="muted">'+label+'</span><b style="color:'+color+'">'+fmtQuote(q.price)+'</b><span class="muted">'+change+' · '+pct+'</span></div>';
+}
+async function refreshQuotes(){
+ const source=$("quoteSource").value,codes=indexQuoteDefs.map(x=>x.code);if(currentCode)codes.push(currentCode);
+ $("quoteStatus").textContent="正在从"+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+"获取行情…";
+ try{
+  let data=source==="eastmoney"?await getEastmoneyQuotes(codes):source==="tencent"?await getTencentQuotes(codes):await getThsQuotes(codes);
+  const labels=indexQuoteDefs.map(x=>{const q=data[x.code];return q?quoteCard(q,x.name):'<div class="metric"><span class="muted">'+x.name+'</span><b>--</b><span class="muted">该数据源未返回</span></div>'});
+  if(currentCode){const q=data[currentCode];labels.push(q?quoteCard(q,(currentName||q.name||currentCode)+" · "+currentCode):'<div class="metric"><span class="muted">当前个股 '+currentCode+'</span><b>--</b><span class="muted">该数据源未返回</span></div>')}else labels.push('<div class="metric"><span class="muted">当前个股</span><b>--</b><span class="muted">搜索股票后显示</span></div>');
+  $("quoteGrid").innerHTML=labels.join("");
+  $("quoteStatus").textContent="数据源："+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+" · 获取时间："+new Date().toLocaleString("zh-CN")+" · 具体行情时效以数据源为准。";
+ }catch(e){$("quoteStatus").textContent="获取失败："+(e.message||"网络或接口异常")+"。可切换数据源重试。"}
+}
 document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");period=b.dataset.period;viewCount=period==="day"?100:80;if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty()}));
 $("zoomIn").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.max(20,Math.floor(viewCount*.75));drawChart()});
 $("zoomOut").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.min(bars.length,Math.max(viewCount+1,Math.ceil(viewCount*1.35)));drawChart()});
-$("search").addEventListener("click",searchStocks);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
+$("search").addEventListener("click",searchStocks);$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
-window.addEventListener("resize",()=>{if(bars.length)drawChart();else drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message)});drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message);
+window.addEventListener("resize",()=>{if(bars.length)drawChart();else drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message)});drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message);refreshQuotes();
 </script>
 </body>
 </html>
