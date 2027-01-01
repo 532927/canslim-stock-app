@@ -26,17 +26,22 @@ def probe_universe(tag):
             "parsed": len(parsed), "sample": parsed[:5], "raw_sample": raw[:120]}
 
 def probe_rank():
-    params = urllib.parse.urlencode({
-        "_appver": "11.17.0", "board_code": "aStock",
-        "sort_type": "price", "direct": "down", "offset": "0", "count": "200"
-    })
-    url = "https://proxy.finance.qq.com/cgi/cgi-bin/rank/hs/getBoardRankList?" + params
-    raw = get_bytes(url).decode("utf-8", errors="replace")
-    obj = json.loads(raw)
-    data = obj.get("data", {})
-    rows = data.get("rank_list") or []
-    return {"total": data.get("total"), "rows": len(rows), "sample": rows[:5],
-            "keys": list(data.keys()), "raw_prefix": raw[:200]}
+    pages = []
+    for offset in (0, 200, 5380):
+        params = urllib.parse.urlencode({
+            "_appver": "11.17.0", "board_code": "aStock",
+            "sort_type": "price", "direct": "down",
+            "offset": str(offset), "count": "200"
+        })
+        url = "https://proxy.finance.qq.com/cgi/cgi-bin/rank/hs/getBoardRankList?" + params
+        raw = get_bytes(url).decode("utf-8", errors="replace")
+        obj = json.loads(raw)
+        data = obj.get("data", {})
+        rows = data.get("rank_list") or []
+        pages.append({"offset": offset, "total": data.get("total"),
+                      "rows": len(rows), "first": rows[0] if rows else None,
+                      "last": rows[-1] if rows else None})
+    return {"pages": pages}
 
 def probe_kline(symbol):
     params = urllib.parse.urlencode({"_var": "kline_dayqfq", "param": f"{symbol},day,,,{160},qfq"})
