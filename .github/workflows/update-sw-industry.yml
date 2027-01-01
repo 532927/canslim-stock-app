@@ -1,6 +1,10 @@
 name: Update SW industry membership data
 
 on:
+  push:
+    paths:
+      - "scripts/build_sw_industry.py"
+      - ".github/workflows/update-sw-industry.yml"
   workflow_dispatch:
   schedule:
     - cron: "30 21 * * 0"
