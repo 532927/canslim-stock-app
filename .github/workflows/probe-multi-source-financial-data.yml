@@ -30,5 +30,6 @@ jobs:
           git add data/financial_source_probe.json
           if ! git diff --cached --quiet; then
             git commit -m "Add multi-source financial API probe report"
+            git pull --rebase origin main
             git push
           fi
