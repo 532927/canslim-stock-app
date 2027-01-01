@@ -96,7 +96,8 @@ def main():
         industries = defaultdict(set)
         stocks = {}
         for code, (_, industry_code) in latest.items():
-            _, l2, l3 = code_map[industry_code]\n            sw_index_code = industry_code
+            _, l2, l3 = code_map[industry_code]
+            sw_index_code = industry_code
             symbol = ticker(code)
             if not symbol or not sw_index_code or not l2 or not l3:
                 continue
