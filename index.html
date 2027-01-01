@@ -843,47 +843,50 @@ function isHeavyAssetIndustry(industry){
  const text=String(industry||"");
  return /钢铁|有色金属|煤炭|石油石化|基础化工|化学原料|化学制品|化学纤维|建筑材料|建筑装饰|电力|公用事业|交通运输|港口|航运|航空机场|铁路|房地产|机械设备|工程机械|专用设备|通用设备|汽车|造纸|环保|能源金属|小金属|工业金属|贵金属|通信设备|电网设备|电力设备|水泥|玻璃|航空航天/.test(text);
 }
-async function evaluateAnnualQuality(code,incomeRows){
- const [mainRows,dupontRows,cashRows]=await Promise.all([
-  fetchFinancialReportRows(code,"RPT_F10_FINANCE_MAINFINADATA").catch(()=>[]),
-  fetchFinancialReportRows(code,"RPT_F10_FINANCE_DUPONT").catch(()=>[]),
-  fetchFinancialReportRows(code,"RPT_F10_FINANCE_GCASHFLOW").catch(()=>[])
- ]);
- const merged=new Map();
- for(const row of [...mainRows,...dupontRows]){
-  const year=financialYearEnd(row);if(year===null)continue;
-  merged.set(year,{...(merged.get(year)||{}),...row});
+let annualQualityDatasetPromise=null;
+async function loadAnnualQualityDataset(){
+ if(!annualQualityDatasetPromise){
+  annualQualityDatasetPromise=fetch("./data/financial_annual_quality.json?ts="+Date.now(),{cache:"no-store"})
+   .then(r=>{if(!r.ok)throw new Error("年度财务静态数据尚未生成（HTTP "+r.status+"）");return r.json()})
+   .then(data=>{
+    if(!data||!data.stocks||!Number.isFinite(Number(data.universeCount)))throw new Error("年度财务静态数据结构异常");
+    return data;
+   }).catch(e=>{annualQualityDatasetPromise=null;throw e});
  }
- const cashByYear=new Map(cashRows.map(row=>[financialYearEnd(row),row]));
- const incomeByYear=new Map(incomeRows.filter(row=>financialYearEnd(row)!==null).map(row=>[financialYearEnd(row),row]));
- let industry="";
- try{
-  const map=await loadSwIndustryMap();
-  const stock=Object.entries(map.stocks||{}).find(([key])=>String(key).slice(0,6)===code)?.[1];
-  industry=stock?[stock.l3,stock.l2].filter(Boolean).join(" / "):"";
- }catch(e){}
- const heavy=isHeavyAssetIndustry(industry),returnKey=heavy?"ROIC":"ROE";
- const years=[...merged.keys()].filter(y=>cashByYear.has(y)&&incomeByYear.has(y)).sort((a,b)=>b-a).slice(0,2);
- if(years.length<2||years[0]-years[1]!==1)return {known:false,heavy,industry,returnKey,years,reason:"缺少连续两个完整年度的财务指标、现金流量表或利润表"};
+ return annualQualityDatasetPromise;
+}
+function annualIncomeRowsFromStatic(stockData){
+ return (stockData?.commonYears||[]).map(year=>{
+  const row=stockData.income?.[String(year)];
+  return row?{...row,REPORT_DATE:String(year)+"-12-31"}:null;
+ }).filter(Boolean);
+}
+function evaluateAnnualQualityFromStatic(stockData){
+ if(!stockData||stockData.status!=="complete")return {known:false,heavy:stockData?.returnField==="ROIC",industry:"",returnKey:stockData?.returnField||"ROEJQ",years:stockData?.commonYears||[],reason:stockData?.error||"该股票年度财务数据尚未完整核验"};
+ const industry=stockData.industry?[stockData.industry.l3,stockData.industry.l2].filter(Boolean).join(" / "):"";
+ const heavy=stockData.returnField==="ROIC",returnKey=heavy?"ROIC":"ROEJQ";
+ const years=(stockData.commonYears||[]).slice(-2).reverse();
+ if(years.length!==2||Number(years[0])-Number(years[1])!==1)return {known:false,heavy,industry,returnKey,years,reason:"缺少连续两个完整年度的财务指标"};
  const rows=years.map(year=>{
-  const ratio=merged.get(year),cash=cashByYear.get(year),income=incomeByYear.get(year);
-  const roe=financialNumber(ratio,["ROEJQ","ROE_WEIGHT","ROE_AVG","ROE","ROE_WEIGHTED"]);
-  const roic=financialNumber(ratio,["ROIC","ROIC_AVG","ROIC_TTM"]);
-  const em=financialNumber(ratio,["EQY_MULT","EQY_MULT_DUPONT","EQUITY_MULTIPLIER","EQUITY_MULT"]);
-  const ocf=financialNumber(cash,["NETCASH_OPERATE","NETCASH_OPERATE_PK","NET_CASH_FLOWS_FROM_OPERATING_ACTIVITIES"]);
-  const capexRaw=financialNumber(cash,["CONSTRUCT_LONG_ASSET","PURCHASE_CONSTRUCT_LONG_ASSET","CASH_PAID_FOR_FIXED_ASSETS"]);
-  const directFcf=financialNumber(cash,["FCFF","FCFE","FREE_CASH_FLOW","FCF"]);
-  const fcf=ocf!==null&&capexRaw!==null?ocf-Math.abs(capexRaw):directFcf;
-  const netProfit=financialNumber(income,["PARENT_NETPROFIT","NETPROFIT","NET_PROFIT"]);
+  const ratio=stockData.main?.[String(year)]||{},dupont=stockData.dupont?.[String(year)]||{};
+  const cash=stockData.cashflow?.[String(year)]||{},income=stockData.income?.[String(year)]||{};
+  const roe=financialNumber(ratio,["ROEJQ"]),roic=financialNumber(ratio,["ROIC"]);
+  const em=financialNumber(dupont,["EQUITY_MULTIPLIER"]);
+  const ocf=financialNumber(cash,["NETCASH_OPERATE"]);
+  const capexRaw=financialNumber(cash,["CONSTRUCT_LONG_ASSET"]);
+  const fcf=ocf!==null&&capexRaw!==null?ocf-Math.abs(capexRaw):null;
+  const netProfit=financialNumber(income,["PARENT_NETPROFIT"]);
   const fcfRatio=fcf!==null&&netProfit!==null&&netProfit>0?fcf/netProfit*100:null;
   const selectedReturn=heavy?roic:roe;
-  return {year,roe,roic,selectedReturn,em,ocf,capex:capexRaw,fcf,netProfit,fcfRatio,
+  return {year:Number(year),roe,roic,selectedReturn,em,ocf,capex:capexRaw,fcf,netProfit,fcfRatio,
    pass:selectedReturn!==null&&selectedReturn>17&&em!==null&&em<=1.5&&fcf!==null&&fcf>0&&fcfRatio!==null&&fcfRatio>90};
  });
  const known=rows.every(x=>x.selectedReturn!==null&&x.em!==null&&x.fcf!==null&&x.netProfit!==null&&x.fcfRatio!==null);
  return {known,heavy,industry,returnKey,years,rows,pass:known&&rows.every(x=>x.pass),
-  reason:known?"": "ROE/ROIC、权益乘数、FCF或净利润字段缺失，不能判定"};
+  reason:known?"":"ROE/ROIC、权益乘数、FCF或净利润字段缺失，不能判定",
+  source:"GitHub Actions静态年度财务数据"};
 }
+
 function financialDate(row){
  const raw=String(row.REPORT_DATE||row.REPORTDATE||row.REPORT_DATE_NAME||"");
  const m=raw.match(/(20\d{2})[-年/]?(\d{1,2})/);
@@ -982,9 +985,15 @@ async function analyzeFundamentals(code){
     rows=cached.data;fromCache=true;
     $("fundamentalStatus").textContent="实时财报接口暂不可用，正在使用本地缓存（可能不是最新）。";
    }
-   const result=evaluateFinancialRows(rows);
-   if(!result.c&&!result.a.length)throw new Error("未找到扣非净利润字段或有效报告期；该公司/接口可能暂不支持");
-   const quality=await evaluateAnnualQuality(code,rows);
+   const dataset=await loadAnnualQualityDataset().catch(()=>null);
+   const industryMap=await loadSwIndustryMap().catch(()=>({stocks:{}}));
+   const stockKey=Object.keys(industryMap.stocks||{}).find(x=>String(x).slice(0,6)===code);
+   const staticStock=dataset?.stocks?.[stockKey];
+   const staticAnnualRows=annualIncomeRowsFromStatic(staticStock);
+   const quarterlyRows=rows.filter(row=>financialYearEnd(row)===null);
+   const result=evaluateFinancialRows([...quarterlyRows,...staticAnnualRows]);
+   if(!result.c&&!result.a.length)throw new Error("未找到可比单季度扣非净利润数据；年度A需等待服务端静态数据");
+   const quality=evaluateAnnualQualityFromStatic(staticStock);
    renderFundamentalResult(result,code,quality);
    $("fundamentalStatus").textContent=code+(fromCache?" · 使用本地缓存财报（非最新）":" · 财报数据读取成功")+"；报告披露日期以数据源为准。";
   }catch(e){
