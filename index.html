@@ -107,6 +107,13 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="metric"><span class="muted">沪深300</span><b>--</b><span class="muted">等待行情</span></div>
 <div class="metric"><span class="muted">中证500</span><b>--</b><span class="muted">等待行情</span></div>
 </div>
+
+<div class="grid" id="marketDaySignals" style="margin-top:10px">
+ <div class="metric"><span class="muted">沪深300 · 追加日 / 派发日</span><b id="hs300DaySignals">等待日K</b><span class="muted" id="hs300DayDetail">市场行为统计</span></div>
+ <div class="metric"><span class="muted">中证500 · 追加日 / 派发日</span><b id="zz500DaySignals">等待日K</b><span class="muted" id="zz500DayDetail">市场行为统计</span></div>
+ <div class="metric"><span class="muted">上证指数 · 追加日 / 派发日</span><b id="shDaySignals">等待日K</b><span class="muted" id="shDayDetail">市场行为统计</span></div>
+</div>
+<p class="notice">大盘追加日 / 派发日：按近21个交易日统计。追加日＝下跌、成交量≥此前5日均量150%、盘中较前收盘下探≥3%、收盘跌幅不足1%；派发日＝上涨、成交量≥此前5日均量150%、盘中较前收盘冲高≥3%、收盘涨幅不足1%。日K数据独立统计，切换周K时仍保留日线结果。</p>
 <p class="status" id="quoteStatus">选择数据源后获取行情；数据可能存在延迟。</p>
 </section>
 <section class="panel">
@@ -117,12 +124,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="info"><span>沪深300（000300）</span><span id="hs300Info">正在加载…</span></div>
 <div class="chart-tools"><span class="zoom-label" id="zz500ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('zz500Chart',-30)" aria-label="放大中证500">＋</button><button onclick="zoomMarket('zz500Chart',30)" aria-label="缩小中证500">－</button><button onclick="zoomMarket('zz500Chart',1000)" aria-label="显示全部中证500" style="font-size:13px">全部</button><button onclick="marketLatest('zz500Chart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="zz500Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
 <div class="info"><span>中证500（000905）</span><span id="zz500Info">正在加载…</span></div><div class="chart-tools"><span class="zoom-label" id="shChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('shChart',-30)" aria-label="放大上证指数">＋</button><button onclick="zoomMarket('shChart',30)" aria-label="缩小上证指数">－</button><button onclick="zoomMarket('shChart',1000)" aria-label="显示全部上证指数" style="font-size:13px">全部</button><button onclick="marketLatest('shChart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="shChart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div><div class="info"><span>上证指数（000001）</span><span id="shInfo">正在加载…</span></div>
-<div class="grid" id="marketDaySignals" style="margin-top:12px">
- <div class="metric"><span class="muted">沪深300 · 追加日 / 派发日</span><b id="hs300DaySignals">等待日K</b><span class="muted" id="hs300DayDetail">市场行为统计</span></div>
- <div class="metric"><span class="muted">中证500 · 追加日 / 派发日</span><b id="zz500DaySignals">等待日K</b><span class="muted" id="zz500DayDetail">市场行为统计</span></div>
- <div class="metric"><span class="muted">上证指数 · 追加日 / 派发日</span><b id="shDaySignals">等待日K</b><span class="muted" id="shDayDetail">市场行为统计</span></div>
-</div>
-<p class="notice">大盘追加日 / 派发日：按近21个交易日统计。追加日＝下跌、成交量≥此前5日均量150%、盘中较前收盘下探≥3%、收盘跌幅不足1%；派发日＝上涨、成交量≥此前5日均量150%、盘中较前收盘冲高≥3%、收盘涨幅不足1%。日K数据独立统计，切换周K时仍保留日线结果。</p>
+
 <p class="status" id="marketStatus">正在获取指数历史行情…</p><button id="retryMarket" type="button" style="width:100%;margin-top:8px">重新加载大盘数据</button>
 </section>
 <section class="panel">
