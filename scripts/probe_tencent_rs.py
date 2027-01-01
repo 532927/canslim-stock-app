@@ -184,7 +184,9 @@ def main():
         result["eastmoney_sw3"] = probe_eastmoney_sw3()
     except Exception as exc:
         result["errors"].append(f"eastmoney_sw3: {type(exc).__name__}: {exc}")
-    result["legulegu"] = probe_legulegu()\n    result["sw_official"] = probe_sw_official()\n    result["ths_industry"] = probe_ths_industry()
+    result["legulegu"] = probe_legulegu()
+    result["sw_official"] = probe_sw_official()
+    result["ths_industry"] = probe_ths_industry()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
