@@ -18,8 +18,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK
+        run: echo "sdk.dir=$ANDROID_HOME" > android/local.properties
       - name: Build APK
         working-directory: android
         run: gradle assembleDebug
