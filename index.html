@@ -66,7 +66,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="info"><span>沪深300（000300）</span><span id="hs300Info">正在加载…</span></div>
 <div class="chart-tools"><span class="zoom-label" id="zz500ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('zz500Chart',-30)" aria-label="放大中证500">＋</button><button onclick="zoomMarket('zz500Chart',30)" aria-label="缩小中证500">－</button><button onclick="zoomMarket('zz500Chart',1000)" aria-label="显示全部中证500" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="zz500Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
 <div class="info"><span>中证500（000905）</span><span id="zz500Info">正在加载…</span></div><div class="chart-tools"><span class="zoom-label" id="shChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('shChart',-30)" aria-label="放大上证指数">＋</button><button onclick="zoomMarket('shChart',30)" aria-label="缩小上证指数">－</button><button onclick="zoomMarket('shChart',1000)" aria-label="显示全部上证指数" style="font-size:13px">全部</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="shChart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div><div class="info"><span>上证指数（000001）</span><span id="shInfo">正在加载…</span></div>
-<p class="status" id="marketStatus">正在获取指数历史行情…</p>
+<p class="status" id="marketStatus">正在获取指数历史行情…</p><button id="retryMarket" type="button" style="width:100%;margin-top:8px">重新加载大盘数据</button>
 </section>
 <section class="panel">
 <strong>CAN SLIM 核心筛选框架</strong>
@@ -113,7 +113,7 @@ async function searchStocks(){
 function exponentialAverage(data,n){const out=Array(data.length).fill(null);if(data.length<n)return out;let seed=0;for(let i=0;i<n;i++)seed+=data[i].close;let prev=seed/n;out[n-1]=prev;const alpha=2/(n+1);for(let i=n;i<data.length;i++){prev=data[i].close*alpha+prev*(1-alpha);out[i]=prev}return out}
 function volumeAverage(data,n){const out=Array(data.length).fill(null);let sum=0;for(let i=0;i<data.length;i++){sum+=data[i].volume||0;if(i>=n)sum-=data[i-n].volume||0;if(i>=n-1)out[i]=sum/n}return out}
 function bollinger(data,n=20,mult=2){const mid=Array(data.length).fill(null),upper=Array(data.length).fill(null),lower=Array(data.length).fill(null);for(let i=n-1;i<data.length;i++){let sum=0;for(let j=i-n+1;j<=i;j++)sum+=data[j].close;const avg=sum/n;let variance=0;for(let j=i-n+1;j<=i;j++)variance+=(data[j].close-avg)**2;const sd=Math.sqrt(variance/n);mid[i]=avg;upper[i]=avg+mult*sd;lower[i]=avg-mult*sd}return {mid,upper,lower}}
-async function fetchThroughFreeProxy(target,timeoutMs=18000){
+async function fetchThroughFreeProxy(target,timeoutMs=12000){
  const encoded=encodeURIComponent(target);
  const candidates=[
   ["AllOrigins","https://api.allorigins.win/raw?url="+encoded],
@@ -121,22 +121,29 @@ async function fetchThroughFreeProxy(target,timeoutMs=18000){
   ["CodeTabs","https://api.codetabs.com/v1/proxy?quest="+encoded],
   ["cors.dev","https://proxy.cors.dev/"+target]
  ];
- const errors=[];
- for(const [name,proxyUrl] of candidates){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+ const controllers=candidates.map(()=>new AbortController());
+ const attempts=candidates.map(async ([name,proxyUrl],i)=>{
+  const timer=setTimeout(()=>controllers[i].abort(),timeoutMs);
   try{
-   const response=await fetch(proxyUrl,{cache:"no-store",credentials:"omit",signal:controller.signal,headers:{"Accept":"*/*"}});
+   const response=await fetch(proxyUrl,{cache:"no-store",credentials:"omit",signal:controllers[i].signal,headers:{"Accept":"*/*"}});
    if(!response.ok)throw new Error("HTTP "+response.status);
    const bytes=await response.arrayBuffer();
    if(!bytes.byteLength)throw new Error("返回空数据");
-   const preview=new TextDecoder("utf-8",{fatal:false}).decode(bytes.slice(0,1200)).trim().toLowerCase();
+   const preview=new TextDecoder("utf-8",{fatal:false}).decode(bytes.slice(0,1000)).trim().toLowerCase();
    if(preview.startsWith("<!doctype html")||preview.startsWith("<html")||preview.includes("failed to fetch")||preview.includes("access denied")||preview.includes("cloudflare"))throw new Error("代理返回错误页面");
-   return new Response(bytes,{status:200,headers:response.headers});
+   return {name,bytes,contentType:response.headers.get("content-type")||"application/octet-stream"};
   }catch(e){
-   errors.push(name+": "+(e.name==="AbortError"?"连接超时":e.message||"网络异常"));
+   throw new Error(name+": "+(e.name==="AbortError"?"连接超时":e.message||"网络异常"));
   }finally{clearTimeout(timer)}
+ });
+ try{
+  const winner=await Promise.any(attempts);
+  controllers.forEach(c=>c.abort());
+  return new Response(winner.bytes,{status:200,headers:{"Content-Type":winner.contentType,"X-Data-Proxy":winner.name}});
+ }catch(e){
+  const errors=(e.errors||[]).map(x=>x.message||String(x));
+  throw new Error("四个免费中转均不可用（"+errors.join("；")+"）。请稍后重试或切换网络。");
  }
- throw new Error("所有免费数据中转暂不可用（"+errors.join("；")+"）。请稍后重试或切换网络。");
 }
 async function fetchTencentKline(symbol,periodType,count){
  const url="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq");
@@ -169,7 +176,22 @@ const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100};
  data.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});
  ctx.fillStyle="#91a0b7";ctx.textAlign="center";[0,Math.floor((n-1)/2),n-1].forEach(i=>ctx.fillText(data[i].date.slice(0,7),left+(i+.5)*step,h-5));
 }
-async function loadMarket(){const tasks=[["000300","hs300Chart","hs300Info","沪深300"],["000905","zz500Chart","zz500Info","中证500"],["000001","shChart","shInfo","上证指数"]];$("marketStatus").textContent="正在连接腾讯财经行情…";tasks.forEach(t=>$(t[2]).textContent="正在加载腾讯财经数据…");const results=await Promise.allSettled(tasks.map(async t=>{try{await loadMarketIndex(...t)}catch(e){$(t[2]).textContent="加载失败："+(e.message||"网络异常");throw new Error(t[3]+"："+(e.message||"网络异常"))}}));const errors=results.filter(x=>x.status==="rejected").map(x=>x.reason.message);$("marketStatus").textContent=errors.length?"腾讯行情加载异常："+errors.join("；"):"腾讯财经：三个指数行情加载成功。";}
+let marketLoadPromise=null;
+async function loadMarket(){
+ if(marketLoadPromise)return marketLoadPromise;
+ marketLoadPromise=(async()=>{
+  const tasks=[["000300","hs300Chart","hs300Info","沪深300"],["000905","zz500Chart","zz500Info","中证500"],["000001","shChart","shInfo","上证指数"]];
+  $("marketStatus").textContent="正在连接行情数据…";
+  tasks.forEach(t=>$(t[2]).textContent="正在加载…");
+  const results=await Promise.allSettled(tasks.map(async t=>{
+   try{await loadMarketIndex(...t)}
+   catch(e){$(t[2]).textContent="加载失败："+(e.message||"网络异常");throw new Error(t[3]+"："+(e.message||"网络异常"))}
+  }));
+  const errors=results.filter(x=>x.status==="rejected").map(x=>x.reason.message);
+  $("marketStatus").textContent=errors.length?"大盘数据未完整加载："+errors.join("；")+"。可点击重试。":"三个指数历史行情加载成功。";
+ })().finally(()=>{marketLoadPromise=null});
+ return marketLoadPromise;
+}
 function fmt(v){return Number(v).toFixed(2)}
 async function loadKline(){
  const typed=$("code").value.trim();
@@ -259,9 +281,16 @@ async function refreshQuotes(){
 document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");period=b.dataset.period;viewCount=period==="day"?60:50;if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty()}));
 $("zoomIn").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.max(20,Math.floor(viewCount*.75));drawChart()});
 $("zoomOut").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.min(bars.length,Math.max(viewCount+1,Math.ceil(viewCount*1.35)));drawChart()});
-$("search").addEventListener("click",searchStocks);$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
+$("search").addEventListener("click",searchStocks);$("retryMarket").addEventListener("click",()=>loadMarket());$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
-window.addEventListener("resize",()=>{if(bars.length)drawChart();else drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message)});drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message);refreshQuotes();
+let resizeTimer=null;
+window.addEventListener("resize",()=>{
+ clearTimeout(resizeTimer);
+ resizeTimer=setTimeout(()=>{
+  if(bars.length)drawChart();else drawEmpty();
+  for(const id of ["hs300Chart","zz500Chart","shChart"]){const data=marketChartData[id];if(data)drawMarketChart($(id),data)}
+ },180);
+});drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message);refreshQuotes();
 </script>
 </body>
 </html>
