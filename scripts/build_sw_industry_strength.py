@@ -79,10 +79,9 @@ def tencent_symbol(stock_code):
 
 
 def fetch_tencent_quotes():
-    quotes = {}
-    totals = set()
-    pages = []
-    for offset in range(0, 5600, 200):
+    offsets = list(range(0, 5600, 200))
+
+    def fetch_page(offset):
         params = urllib.parse.urlencode({
             "_appver": "11.17.0",
             "board_code": "aStock",
@@ -91,26 +90,39 @@ def fetch_tencent_quotes():
             "offset": str(offset),
             "count": "200",
         })
-        url = QQ_BASE + "?" + params
-        obj = get_json(url, "https://gu.qq.com/")
+        obj = get_json(QQ_BASE + "?" + params, "https://gu.qq.com/", timeout=25)
         data = obj.get("data") or {}
         total = int(data.get("total") or 0)
-        totals.add(total)
         rows = data.get("rank_list") or []
-        pages.append(len(rows))
-        for row in rows:
-            symbol = str(row.get("code", "")).lower()
-            try:
-                pct = float(row.get("zdf"))
-            except (TypeError, ValueError):
-                continue
-            if symbol:
-                quotes[symbol] = pct
+        return offset, total, rows
+
+    pages = []
+    quotes = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(fetch_page, offset) for offset in offsets]
+        for future in concurrent.futures.as_completed(futures):
+            offset, total, rows = future.result()
+            pages.append((offset, total, len(rows)))
+            for row in rows:
+                symbol = str(row.get("code", "")).lower()
+                try:
+                    pct = float(row.get("zdf"))
+                except (TypeError, ValueError):
+                    continue
+                if symbol:
+                    quotes[symbol] = pct
+
+    totals = {x[1] for x in pages}
     if len(totals) != 1 or not totals or max(totals) < 5000:
         raise RuntimeError(f"Tencent universe total inconsistent: {sorted(totals)}")
     if len(quotes) < 5000:
         raise RuntimeError(f"Tencent quote coverage too low: {len(quotes)}")
-    return quotes, {"reportedTotal": max(totals), "quoteCount": len(quotes), "pageRows": pages}
+    pages.sort()
+    return quotes, {
+        "reportedTotal": max(totals),
+        "quoteCount": len(quotes),
+        "pageRows": [x[2] for x in pages],
+    }
 
 
 def validate_index_mapping(item):
