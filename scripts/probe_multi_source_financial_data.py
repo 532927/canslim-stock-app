@@ -54,7 +54,7 @@ def tonghuashun(code):
         obj = json.loads(text)
     except Exception:
         # Some responses may be wrapped as a JavaScript assignment.
-        match = re.search(r"(\\{.*\\})", text, re.S)
+        match = re.search(r"(\{.*\})", text, re.S)
         obj = json.loads(match.group(1)) if match else None
     def find_keys(value, depth=0):
         found = set()
