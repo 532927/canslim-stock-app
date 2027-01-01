@@ -928,18 +928,18 @@ function evaluateFinancialRows(rows){
 function renderFundamentalResult(result,code,quality){
  const c=result.c,annual=result.a;
  const cPass=!!c&&c.growth!==null&&c.growth>=25;
- const aLatest=annual[0],aPrevious=annual[1],growthPass=!!aLatest&&!!aPrevious&&aLatest.growth!==null&&aPrevious.growth!==null&&aLatest.growth>=20&&aPrevious.growth>=20;
+ const aLatest=annual[0],aPrevious=annual[1],growthKnown=!!aLatest&&!!aPrevious&&aLatest.growth!==null&&aPrevious.growth!==null,growthPass=growthKnown&&aLatest.growth>=20&&aPrevious.growth>=20;
  const aPass=growthPass&&quality?.known===true&&quality.pass===true;
  const card=(title,label,detail,color)=>'<div class="metric"><span class="muted">'+title+'</span><b style="color:'+color+'">'+label+'</b><span class="muted">'+detail+'</span></div>';
  const cLabel=!c?"数据不足":c.growth===null?"无法判断":cPass?"符合 C":"未达到 C";
  const cDetail=c?c.year+"年Q"+c.quarter+" · "+formatGrowth(c.growth)+" · 扣非 "+formatProfitYi(c.current):"缺少可比单季度数据";
  let aDetail="缺少连续三个年度的扣非净利润数据";
  if(aLatest&&aPrevious)aDetail=aPrevious.year+"年 "+formatGrowth(aPrevious.growth)+"；"+aLatest.year+"年 "+formatGrowth(aLatest.growth);
- const growthLabel=!aLatest||!aPrevious?"数据不足":growthPass?"增长达标":"增长未达标";
+ const growthLabel=!aLatest||!aPrevious?"数据不足":!growthKnown?"无法判断":growthPass?"增长达标":"增长未达标";
  const qualityRows=quality?.rows||[];
  const qualityDetail=qualityRows.length?qualityRows.map(x=>x.year+"年 "+quality.returnKey+" "+(x.selectedReturn===null?"--":x.selectedReturn.toFixed(2)+"%")+" / FCF "+(x.fcf===null?"--":formatProfitYi(x.fcf))+" / FCF净利比 "+(x.fcfRatio===null?"--":x.fcfRatio.toFixed(1)+"%")+" / EM "+(x.em===null?"--":x.em.toFixed(2))).join("；"):quality?.reason||"年度质量指标不可用";
  const qualityLabel=!quality?.known?"无法判断":quality.pass?"质量达标":"质量未达标";
- const aLabel=!growthPass?"未通过":!quality?.known?"待核验":aPass?"符合 A":"未达到 A";
+ const aLabel=!aLatest||!aPrevious?"数据不足":!growthKnown?"无法判断":!growthPass?"未达到增长门槛":!quality?.known?"待核验":aPass?"符合 A":"未达到 A";
  const aColor=aPass?"#35c99a":aLabel==="未达到 A"?"#f07878":"#f0c36b";
  $("fundamentalGrid").innerHTML=
   card("C · 最新单季度扣非净利润",cLabel,cDetail,cPass?"#35c99a":cLabel==="未达到 C"?"#f07878":"#f0c36b")+
@@ -947,7 +947,7 @@ function renderFundamentalResult(result,code,quality){
   card((quality?.heavy?"ROIC":"ROE")+" · 最近两年",qualityLabel,(quality?.industry||"行业未识别")+"；"+qualityDetail,quality?.known&&quality.pass?"#35c99a":quality?.known?"#f07878":"#f0c36b")+
   card("A · 最终判定",aLabel,"增长两年≥20% + 回报率>17% + FCF>0 + FCF/净利润>90% + EM≤1.5",aColor);
  setCanSlimDimension("C",cLabel==="数据不足"||cLabel==="无法判断"?null:cPass,cDetail);
- setCanSlimDimension("A",!growthPass?false:quality?.known!==true?null:aPass,"年度扣非增长："+aDetail+"；资本回报/现金流/杠杆："+qualityDetail);
+ setCanSlimDimension("A",!growthKnown?null:!growthPass?false:quality?.known!==true?null:aPass,"年度扣非增长："+aDetail+"；资本回报/现金流/杠杆："+qualityDetail);
  $("fundamentalStatus").textContent=code+" · 财报数据读取完成；A必须同时通过盈利增长、资本回报、现金流和杠杆四组条件。";
  const detailRows=[];
  if(c)detailRows.push("C比较："+formatProfitYi(c.current)+"，上年同期 "+formatProfitYi(c.previous)+"。");
