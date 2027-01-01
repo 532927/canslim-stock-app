@@ -214,25 +214,31 @@ function readLocalData(key,maxAgeMs=30*24*60*60*1000){
  }catch(e){return null}
 }
 async function fetchTencentKline(symbol,periodType,count){
- const variable="canslim_kline_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
- const base="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get";
- const params="?_var="+encodeURIComponent(variable)+"&param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq")+"&r="+Math.random();
- const url=base+params;
- try{
-  let json;
+ const endpoints=[
+  {base:"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",label:"腾讯标准K线"},
+  {base:"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get",label:"腾讯备用K线"}
+ ];
+ const errors=[];
+ for(let i=0;i<endpoints.length;i++){
+  const variable="canslim_kline_"+i+"_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
+  const params="?_var="+encodeURIComponent(variable)+"&param="+encodeURIComponent(symbol+","+periodType+",,, "+count+",qfq").replace("%20","")+"&r="+Math.random();
   try{
-   json=await loadScriptGlobal(url,variable,15000,"utf-8");
-  }catch(directError){
-   const r=await fetchThroughFreeProxy(url,12000);
-   const raw=await r.text();
-   const body=raw.includes("=")?raw.slice(raw.indexOf("=")+1):raw;
-   json=JSON.parse(body);
-  }
-  const node=json?.data?.[symbol];
-  const rows=node?.["qfq"+periodType]||node?.[periodType]||node?.["new"+periodType]||[];
-  if(!Array.isArray(rows)||!rows.length)throw new Error("腾讯接口未返回有效K线");
-  return rows.map(x=>Array.isArray(x)?x.join(","):String(x));
- }catch(e){throw new Error("行情请求失败："+(e.message||"网络异常"))}
+   const json=await loadScriptGlobal(endpoints[i].base+params,variable,13000,"utf-8");
+   const node=json?.data?.[symbol];
+   const rows=node?.["qfq"+periodType]||node?.[periodType]||node?.["new"+periodType]||[];
+   if(Array.isArray(rows)&&rows.length)return rows.map(x=>Array.isArray(x)?x.join(","):String(x));
+   errors.push(endpoints[i].label+"：返回数据为空");
+  }catch(e){errors.push(endpoints[i].label+"："+(e.message||"连接失败"))}
+ }
+ try{
+  const fallbackUrl=endpoints[0].base+"?param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq");
+  const r=await fetchThroughFreeProxy(fallbackUrl,10000),raw=await r.text();
+  const body=raw.includes("=")?raw.slice(raw.indexOf("=")+1):raw,json=JSON.parse(body),node=json?.data?.[symbol];
+  const rows=node?.["qfq"+periodType]||node?.[periodType]||[];
+  if(Array.isArray(rows)&&rows.length)return rows.map(x=>Array.isArray(x)?x.join(","):String(x));
+  errors.push("备用代理：返回数据为空");
+ }catch(e){errors.push("备用代理："+(e.message||"连接失败"))}
+ throw new Error("腾讯K线接口暂不可用："+errors.join("；"));
 }
 async function loadMarketIndex(code,canvasId,infoId,name){
  const symbol="sh"+code,key="market-"+code;let rows,fromCache=false;
