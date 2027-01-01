@@ -77,7 +77,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="rsStatus">选中个股后自动计算；当前为相对指数模型分，并非全市场百分位。</p>
 <div class="grid" style="margin-top:10px">
  <div class="metric"><span class="muted">追加日 · 近一个月</span><b id="addDayCount">等待日K</b><span class="muted" id="addDayHint">下跌放量、盘中探底≥2.5%、收盘跌幅不足1%</span></div>
- <div class="metric"><span class="muted">派发日 · 近一个月</span><b id="distDayCount">等待日K</b><span class="muted" id="distDayHint">上涨放量、盘中冲高≥2.5%、收盘涨跌幅在-0.5%至+1%之间</span></div>
+ <div class="metric"><span class="muted">派发日 · 近一个月</span><b id="distDayCount">等待日K</b><span class="muted" id="distDayHint">放量、盘中冲高≥2.5%、收盘涨跌幅在-0.5%至+1%之间</span></div>
 </div>
 <div class="metric" style="margin-top:9px"><span class="muted">追加日 / 派发日明细</span><div id="marketDayDetails" class="notice" style="margin-top:7px">等待日K数据</div></div>
 <p class="notice">识别口径：成交量≥此前5个交易日平均量的150%；追加日要求收盘下跌、最低价较前收盘下探≥2.5%、收盘小幅下跌且跌幅不足0.5%；派发日要求最高价较前收盘冲高≥2.5%，收盘涨跌幅在-0.5%至+1%之间（允许小幅收跌）。只统计最近21个交易日，不把当日成交量计入五日均量。</p>
