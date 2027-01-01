@@ -956,6 +956,31 @@ function calcTwelveMonthWeightedRs(rows){
  const score=returns[0]*.4+returns[1]*.2+returns[2]*.2+returns[3]*.2;
  return Number.isFinite(score)?{score,latestDate:data[n].date,bars:data.length}:null;
 }
+async function fetchTencentKlineBatch(symbols,periodType,count){
+ const unique=[...new Set(symbols)].filter(Boolean),out=new Map();
+ if(!unique.length)return out;
+ const endpoints=[
+  {base:"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",label:"腾讯标准批量K线"},
+  {base:"https://ifzq.gtimg.cn/appstock/app/fqkline/get",label:"腾讯备用域名批量K线"}
+ ];
+ const errors=[];
+ for(let i=0;i<endpoints.length;i++){
+  const endpoint=endpoints[i],variable="canslim_batch_"+Date.now()+"_"+Math.random().toString(36).slice(2,7);
+  const params=unique.map(symbol=>symbol+","+periodType+",,,"+count+",qfq").join(";");
+  try{
+   const json=await loadScriptGlobal(endpoint.base+"?_var="+encodeURIComponent(variable)+"&param="+encodeURIComponent(params),variable,18000,"utf-8");
+   const data=json?.data;
+   if(!data||typeof data!=="object")throw new Error("批量响应缺少data字段");
+   unique.forEach(symbol=>{
+    const node=data[symbol],rows=node?.["qfq"+periodType]||node?.[periodType]||node?.["new"+periodType]||[];
+    if(Array.isArray(rows)&&rows.length)out.set(symbol,rows.map(x=>Array.isArray(x)?x.join(","):String(x)));
+   });
+   if(out.size)return out;
+   errors.push(endpoint.label+"：未返回有效成分行情");
+  }catch(e){errors.push(endpoint.label+"："+(e.message||"请求失败"))}
+ }
+ throw new Error(errors.join("；"));
+}
 async function calculateIndustryRsRanking(){
  if(industryRsPromise)return industryRsPromise;
  const targetCode=String(currentCode||"");
@@ -976,19 +1001,36 @@ async function calculateIndustryRsRanking(){
    if(expectedMembers!==codes.length)throw new Error("行业成分数量校验不一致（名单 "+codes.length+" / 官方计数 "+expectedMembers+"），不生成排名。");
    if(!codes.length)throw new Error("行业成分列表为空，无法计算排名。");
    const topN=useFallback?3:2,scored=[],failed=[];
-   result.textContent="准备计算："+(useFallback?selected.l2+"（二级行业前三回退）":selected.l3+"（三级行业前二）")+"，共 "+codes.length+" 家成分股。首次计算需要逐只读取历史K线，请保持页面打开。";
-   let consecutiveErrors=0;
-   for(let i=0;i<codes.length;i++){
-    const stockKey=codes[i],code=stockKey.slice(0,6),cacheKey="sw-rs-peer-"+code,cached=readLocalData(cacheKey,24*60*60*1000);
-    if(cached?.data?.score!==undefined&&cached.data.latestDate&&Number.isFinite(Number(cached.data.score))){scored.push({stockKey,code,...cached.data,cached:true});consecutiveErrors=0}
-    else{
-     try{
-      const rows=await fetchTencentKline(industryTencentSymbol(stockKey),"day",320),rs=calcTwelveMonthWeightedRs(rows);
-      if(!rs)throw new Error("历史K线不足253根或收盘价无效");
-      saveLocalData(cacheKey,rs);scored.push({stockKey,code,...rs,cached:false});consecutiveErrors=0;
-     }catch(e){failed.push({stockKey,error:e.message||"历史行情读取失败"});consecutiveErrors++}
+   result.textContent="准备计算："+(useFallback?selected.l2+"（二级行业前三回退）":selected.l3+"（三级行业前二）")+"，共 "+codes.length+" 家成分股。正在优先批量读取历史K线。";
+   const pending=[];
+   for(const stockKey of codes){
+    const code=stockKey.slice(0,6),cached=readLocalData("sw-rs-peer-"+code,24*60*60*1000);
+    if(cached?.data?.score!==undefined&&cached.data.latestDate&&Number.isFinite(Number(cached.data.score)))scored.push({stockKey,code,...cached.data,cached:true});
+    else pending.push({stockKey,code,symbol:industryTencentSymbol(stockKey)});
+   }
+   const batchSize=10;
+   for(let offset=0;offset<pending.length;offset+=batchSize){
+    const batch=pending.slice(offset,offset+batchSize);
+    try{
+     const batchRows=await fetchTencentKlineBatch(batch.map(x=>x.symbol),"day",320);
+     for(const item of batch){
+      try{
+       const rows=batchRows.get(item.symbol)||await fetchTencentKline(item.symbol,"day",320);
+       const rs=calcTwelveMonthWeightedRs(rows);
+       if(!rs)throw new Error("历史K线不足253根或收盘价无效");
+       saveLocalData("sw-rs-peer-"+item.code,rs);scored.push({stockKey:item.stockKey,code:item.code,...rs,cached:false});
+      }catch(e){failed.push({stockKey:item.stockKey,error:e.message||"历史行情读取失败"})}
+     }
+    }catch(batchError){
+     for(const item of batch){
+      try{
+       const rows=await fetchTencentKline(item.symbol,"day",320),rs=calcTwelveMonthWeightedRs(rows);
+       if(!rs)throw new Error("历史K线不足253根或收盘价无效");
+       saveLocalData("sw-rs-peer-"+item.code,rs);scored.push({stockKey:item.stockKey,code:item.code,...rs,cached:false});
+      }catch(e){failed.push({stockKey:item.stockKey,error:e.message||"历史行情读取失败"})}
+     }
     }
-    result.textContent="行业RS计算中："+(i+1)+"/"+codes.length+" · 有效 "+scored.length+" · 失败 "+failed.length+"。"+(consecutiveErrors>=3?"接口连续异常，继续尝试其余成分股并使用已缓存行情。":"");
+    result.textContent="行业RS计算中："+Math.min(offset+batch.length,pending.length)+"/"+pending.length+" 家待更新 · 有效 "+scored.length+"/"+codes.length+" · 失败 "+failed.length+"。";
    }
    const dates=scored.map(x=>Date.parse(x.latestDate)).filter(Number.isFinite),maxDate=dates.length?Math.max(...dates):0,minDate=dates.length?Math.min(...dates):0,staleDays=maxDate&&minDate?(maxDate-minDate)/86400000:0;
    const freshCutoff=maxDate-14*86400000,staleCount=scored.filter(x=>!Number.isFinite(Date.parse(x.latestDate))||Date.parse(x.latestDate)<freshCutoff).length;
