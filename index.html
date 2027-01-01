@@ -929,7 +929,8 @@ function scoreSectorGroup(rows){
 }
 function escapeIndustryText(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderLeaderIndustry(level2,fromCache=false){
- const groups=[{name:"申万二级行业强度 · 前10",rows:scoreSectorGroup(level2).slice(0,10)}];
+ latestLevel2IndustryRankings=scoreSectorGroup(level2);
+ const groups=[{name:"申万二级行业强度 · 前10",rows:latestLevel2IndustryRankings.slice(0,10)}];
  $("leaderIndustryGrid").innerHTML=groups.map(g=>'<div class="metric" style="grid-column:1/-1"><b>'+g.name+'</b>'+g.rows.map((x,i)=>'<div style="border-top:1px solid #263b57;padding:9px 0"><div style="display:flex;justify-content:space-between;gap:8px"><strong>'+String(i+1)+'. '+escapeIndustryText(x.name)+'</strong><b>'+ (x.strength===null?"无法评分":x.strength.toFixed(0)+"/100")+'</b></div><div class="muted">近5日 '+(x.pct5===null?"--":x.pct5.toFixed(2)+"%")+' · 20日 '+(x.pct20===null?"--":x.pct20.toFixed(2)+"%")+' · 60日 '+(x.pct60===null?"--":x.pct60.toFixed(2)+"%")+'</div><div class="muted">上涨 '+(x.upCount??"--")+'/'+(x.memberCount??"--")+'（'+(x.breadth===null?"--":x.breadth.toFixed(1)+"%")+'） · 量比 '+(x.volumeRatio===null?"--":x.volumeRatio.toFixed(2))+'</div><div class="muted">当日领涨股：'+(x.leaderName?escapeIndustryText(x.leaderName)+"（"+escapeIndustryText(x.leaderCode)+"，"+(x.leaderPct===null?"--":x.leaderPct.toFixed(2)+"%")+"）":"暂无")+'</div></div>').join("")+'</div>').join("");
  const stamp=new Date().toLocaleString("zh-CN");
  $("leaderIndustryStatus").textContent=(fromCache?"实时接口暂不可用，显示本地缓存（可能滞后）":"腾讯财经二级行业排行读取成功")+" · "+stamp+" · 申万二级 "+level2.length+"个。";
@@ -938,6 +939,7 @@ function renderLeaderIndustry(level2,fromCache=false){
 }
 let swIndustryMap=null,swIndustryMapPromise=null;
 let industryRsPromise=null;
+let industryStrengthData=null,latestLevel2IndustryRankings=[];
 function industryTencentSymbol(stockKey){
  const parts=String(stockKey||"").split("."),code=parts[0]||"";
  const market=parts[1]||(/^(6|9)/.test(code)?"SH":"SZ");
@@ -1013,7 +1015,19 @@ function renderSelectedSwIndustry(){
  const group=(swIndustryMap.industries||[]).find(x=>x.l2===info.l2&&x.l3===info.l3);
  const count=Number(group?.count??group?.codes?.length??0);
  const fallback=count>0&&count<5;
- box.innerHTML="<b>当前个股申万三级归属</b><span>"+escapeIndustryText(info.l2)+" → "+escapeIndustryText(info.l3)+"</span><span class=\"muted\">三级成分股："+(count||"无法判断")+"家 · "+(fallback?"不足5家，按所属二级行业前三回退":"满足5家门槛，适用三级行业前二规则")+"</span><span class=\"muted\">分类数据更新："+escapeIndustryText(swIndustryMap.updatedAt||"未知")+" · 官方映射覆盖 "+Number(swIndustryMap.stockCount||0)+"只A股</span><button id=\"calcIndustryRs\" type=\"button\" style=\"width:100%;margin-top:10px\">计算完整行业 RS 排名</button><div id=\"industryRsResult\" class=\"notice\" style=\"margin-top:9px\">按12个月加权RS对行业全部成分股排名；完整覆盖后才显示结果。</div>";
+ const l2Rank=latestLevel2IndustryRankings.findIndex(x=>x.name===info.l2)+1;
+ const l2Total=latestLevel2IndustryRankings.length;
+ const strengthRows=industryStrengthData?.industries||[];
+ const strengthIndex=strengthRows.findIndex(x=>x.industryCode===group?.industryCode);
+ const strength=strengthIndex>=0?strengthRows[strengthIndex]:null;
+ const strengthRank=strength?strengthIndex+1:0;
+ const pct=v=>Number.isFinite(Number(v))?((Number(v)>0?"+":"")+Number(v).toFixed(2)+"%"):"--";
+ const linkage='<div class="metric" style="margin-top:9px"><b>行业联动 · 二级 / 三级</b>'+
+  '<span class="muted">申万二级：'+escapeIndustryText(info.l2)+' · '+(l2Rank?"强度第 "+l2Rank+"/"+l2Total+" 名":"暂未取得完整二级排行")+'</span>'+
+  '<span class="muted">申万三级：'+escapeIndustryText(info.l3)+' · '+(strength?"景气第 "+strengthRank+"/"+strengthRows.length+"（仅统计已验证行业）":"暂无合格三级景气数据，不以二级替代")+'</span>'+
+  (strength?'<span class="muted">综合分 '+Number(strength.score).toFixed(2)+' · 5日 '+pct(strength.change5d)+' · 20日 '+pct(strength.change20d)+' · 60日 '+pct(strength.change60d)+'</span><span class="muted">成分上涨比例 '+Number(strength.breadth).toFixed(1)+'% · 行情覆盖 '+Number(strength.quoteMatched)+'/'+Number(strength.memberCount)+' · 日期 '+escapeIndustryText(strength.tradeDate||industryStrengthData.tradeDate)+'</span>':'<span class="muted">三级景气度仅对官方成分核验、行情覆盖及日期均达标的行业显示。</span>')+
+  '</div>';
+ box.innerHTML="<b>当前个股申万三级归属</b><span>"+escapeIndustryText(info.l2)+" → "+escapeIndustryText(info.l3)+"</span><span class=\"muted\">三级成分股："+(count||"无法判断")+"家 · "+(fallback?"不足5家，按所属二级行业前三回退":"满足5家门槛，适用三级行业前二规则")+"</span><span class=\"muted\">分类数据更新："+escapeIndustryText(swIndustryMap.updatedAt||"未知")+" · 官方映射覆盖 "+Number(swIndustryMap.stockCount||0)+"只A股</span>'+linkage+'<button id="calcIndustryRs" type="button" style="width:100%;margin-top:10px">计算完整行业 RS 排名</button><div id="industryRsResult" class="notice" style="margin-top:9px">按12个月加权RS对行业全部成分股排名；完整覆盖后才显示结果。</div>";
 }
 async function loadSwIndustryMap(){
  if(swIndustryMap)return swIndustryMap;
@@ -1065,7 +1079,9 @@ async function loadIndustryStrength(){
    const response=await fetch("./data/sw_industry_strength.json?ts="+Date.now(),{cache:"no-store",credentials:"omit"});
    if(!response.ok)throw new Error("行业景气度数据读取失败（HTTP "+response.status+"）");
    const data=await response.json(),rows=Array.isArray(data.top10)?data.top10:[];
-   if(data.schemaVersion!==1||rows.length!==10||!data.coverage||data.tradeDate==null)throw new Error("榜单完整性校验未通过，不显示部分排名");
+   if(data.schemaVersion!==1||rows.length!==10||!data.coverage||data.tradeDate==null||!Array.isArray(data.industries))throw new Error("榜单完整性校验未通过，不显示部分排名");
+   industryStrengthData=data;
+   renderSelectedSwIndustry();
    const fmt=(v)=>((Number(v)>0?"+":"")+Number(v).toFixed(2)+"%");
    grid.innerHTML=rows.map((x,i)=>{
     const validation=x.indexComponentValidation||{},rank=i+1;
