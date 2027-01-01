@@ -69,6 +69,15 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="marketStatus">正在获取指数历史行情…</p><button id="retryMarket" type="button" style="width:100%;margin-top:8px">重新加载大盘数据</button>
 </section>
 <section class="panel">
+<strong>CAN SLIM · M 大盘环境判断</strong>
+<p class="notice">自动使用沪深300和中证500最近日K数据，计算20日均线及其近5个交易日方向。只判断市场环境，不代替买卖决策。</p>
+<div class="grid" id="marketSignalGrid" style="margin-top:11px">
+<div class="metric"><span class="muted">沪深300 · M</span><b>等待数据</b><span class="muted">需要日K数据</span></div>
+<div class="metric"><span class="muted">中证500 · M</span><b>等待数据</b><span class="muted">需要日K数据</span></div>
+</div>
+<p class="status" id="marketSignalSummary">正在计算市场趋势…</p>
+</section>
+<section class="panel">
 <strong>CAN SLIM 核心筛选框架</strong>
 <div class="grid" style="margin-top:11px">
 <div class="metric"><span class="muted">C · 当季盈利</span><b>≥ 25%</b><span class="muted">剔除一次性收入</span></div>
@@ -285,6 +294,27 @@ const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100};
  data.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});
  ctx.fillStyle="#91a0b7";ctx.textAlign="center";[0,Math.floor((n-1)/2),n-1].forEach(i=>ctx.fillText(data[i].date.slice(0,7),left+(i+.5)*step,h-5));
 }
+function calcMarketSignal(data){
+ if(!Array.isArray(data)||data.length<25)return {ready:false};
+ const closes=data.map(x=>Number(x.close)).filter(Number.isFinite);
+ if(closes.length<25)return {ready:false};
+ const ma20=closes.map((_,i)=>i<19?null:closes.slice(i-19,i+1).reduce((a,b)=>a+b,0)/20);
+ const last=closes.length-1,ma=ma20[last],prior=ma20[last-5];
+ const above=closes[last]>ma,rising=prior!==null&&ma>prior;
+ return {ready:true,close:closes[last],ma20:ma,above,rising,bullish:above&&rising};
+}
+function renderMarketSignals(){
+ const defs=[["hs300Chart","沪深300"],["zz500Chart","中证500"]];
+ const signals=defs.map(([id,name])=>({name,...calcMarketSignal(marketChartData[id])}));
+ $("marketSignalGrid").innerHTML=signals.map(x=>{
+  if(!x.ready)return '<div class="metric"><span class="muted">'+x.name+' · M</span><b>数据不足</b><span class="muted">等待有效日K</span></div>';
+  const color=x.bullish?"#35c99a":(x.above||x.rising)?"#f0c36b":"#f07878";
+  const label=x.bullish?"趋势偏强":x.above?"价格在MA20上方":x.rising?"MA20向上但指数仍在下方":"趋势偏弱";
+  return '<div class="metric"><span class="muted">'+x.name+' · M</span><b style="color:'+color+'">'+label+'</b><span class="muted">收盘 '+fmtQuote(x.close)+' · MA20 '+fmtQuote(x.ma20)+'</span><span class="muted">MA20近5日方向：'+(x.rising?"上行":"未上行")+'</span></div>';
+ }).join("");
+ const ready=signals.filter(x=>x.ready),strong=ready.filter(x=>x.bullish).length;
+ $("marketSignalSummary").textContent=ready.length<2?"市场趋势数据尚不完整，暂不生成M结论。":strong===2?"M：两个主要指数均在20日均线上方，且MA20向上，市场环境偏强。":strong===1?"M：沪深300与中证500走势出现分化，市场环境中性，精选个股并控制风险。":"M：两个主要指数均未同时满足价格站上MA20且MA20向上，市场环境偏弱。";
+}
 let marketLoadPromise=null;
 async function loadMarket(){
  if(marketLoadPromise)return marketLoadPromise;
@@ -298,6 +328,7 @@ async function loadMarket(){
   }));
   const errors=results.filter(x=>x.status==="rejected").map(x=>x.reason.message);
   $("marketStatus").textContent=errors.length?"大盘数据未完整加载："+errors.join("；")+"。可点击重试。":"三个指数历史行情加载成功。";
+  renderMarketSignals();
  })().finally(()=>{marketLoadPromise=null});
  return marketLoadPromise;
 }
