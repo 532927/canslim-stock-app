@@ -54,17 +54,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="fundamentalStatus">尚未分析。财务数据来自公开财报接口，披露可能存在延迟。</p>
 <p class="notice" id="fundamentalDetail">只使用扣非净利润字段；若数据源未提供该字段，不会改用普通净利润替代。</p>
 </section>
-<section class="panel" id="institutionPanel">
-<strong>CAN SLIM · I 机构持仓</strong>
-<p class="notice">行情与S继续使用腾讯；I维度单独使用东方财富公开基金持仓披露接口，同花顺作为后续备用。</p>
-<div class="search"><input id="institutionCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeInstitution" type="button">分析 I</button></div>
-<div class="grid" id="institutionGrid" style="margin-top:11px">
-<div class="metric"><span class="muted">公募基金</span><b>等待分析</b><span class="muted">持仓家数 / 持股变化</span></div>
-<div class="metric"><span class="muted">国家队 / 社保养老</span><b>等待分析</b><span class="muted">中央汇金、证金、社保等公开持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div>
-</div>
-<p class="status" id="institutionStatus">选中个股后读取公募及国家队公开股东持仓；北向资金为可选补充。</p>
-<p class="notice" id="institutionDetail">行情与S使用腾讯；I以公募基金和国家队公开披露为主；北向资金为可选项，不以主力资金流冒充机构持仓。</p>
-</section>
+
 <section class="panel" id="nsPanel">
 <strong>CAN SLIM · N / S 新变化与供需</strong>
 <p class="notice">S：流通市值30亿～300亿元。N：先用52周价格高点判断；新产品、新技术、新业务或管理层变化需要结合公告人工核实。</p>
@@ -75,6 +65,17 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="search"><input id="supplyCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeSupply" type="button">分析 S</button></div>
 <p class="status" id="nsStatus">选中个股后自动计算N并读取S；S数据依赖东方财富公开行情接口。</p>
 <p class="notice">N的价格判断：收盘价突破此前约一年最高价，或距该高点不超过5%，视为接近新高。它不是对新产品/新管理层事件的自动确认。</p>
+</section>
+<section class="panel" id="institutionPanel">
+<strong>CAN SLIM · I / L 机构持仓与行业地位</strong>
+<p class="notice">I：公募基金 + 国家队公开持仓；北向资金为可选补充。L：申万三级行业排名前2，排名数据尚未接入，暂不自动判断。</p>
+<div class="search"><input id="institutionCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeInstitution" type="button">分析 I</button></div>
+<div class="grid" id="institutionGrid" style="margin-top:11px">
+<div class="metric"><span class="muted">公募基金</span><b>等待分析</b><span class="muted">持仓家数 / 持股变化</span></div>
+<div class="metric"><span class="muted">国家队 / 社保养老</span><b>等待分析</b><span class="muted">中央汇金、证金、社保等公开持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div><div class="metric"><span class="muted">L · 行业地位</span><b>等待行业数据</b><span class="muted">申万三级行业排名前2；暂未接入自动排名</span></div>
+</div>
+<p class="status" id="institutionStatus">选中个股后读取公募及国家队公开股东持仓；北向为可选补充。L需等待申万三级行业排名数据接入。</p>
+<p class="notice" id="institutionDetail">行情与S使用腾讯；I以公募基金和国家队公开披露为主；北向资金为可选项，不以主力资金流冒充机构持仓。</p>
 </section>
 <section class="panel">
 <strong>实时行情数据</strong>
@@ -121,10 +122,10 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="metric"><span class="muted">S · 流通市值</span><b>30–300 亿</b><span class="muted">人民币</span></div>
 <div class="metric"><span class="muted">N · 新变化</span><b>52周新高</b><span class="muted">新产品/新业务需核实</span></div>
 <div class="metric"><span class="muted">L · 行业地位</span><b>三级行业前 2</b><span class="muted">申万行业</span></div>
-<div class="metric"><span class="muted">I · 机构持仓</span><b>北向 + 公募</b><span class="muted">按实际披露更新</span></div>
+<div class="metric"><span class="muted">I · 机构持仓</span><b>公募 + 国家队</b><span class="muted">北向资金为可选项</span></div>
 <div class="metric"><span class="muted">M · 大盘趋势</span><b>沪深300 + 中证500</b><span class="muted">结合20日均线</span></div>
 </div>
-<p class="status">注意：当前只接入历史 K 线图，不代表完整 CAN SLIM 选股系统。财务、行业排名、机构持仓尚未接入。</p>
+<p class="status">注意：部分筛选仍在接入中；L行业排名尚未接入自动数据，I持仓以公开披露为准。</p>
 </section>
 <footer>个人研究用途 · 不构成投资建议 · 行情可能延迟或缺失</footer>
 <script>
@@ -666,7 +667,7 @@ async function analyzeFundamentals(code){
 let institutionPromise=null;
 async function analyzeInstitution(code){
  code=String(code||$("institutionCode").value||currentCode).trim();
- if(!/^\\d{6}$/.test(code)){$("institutionStatus").textContent="请输入正确的6位A股代码。";return}
+ if(!/^\d{6}$/.test(code)){$("institutionStatus").textContent="请输入正确的6位A股代码。";return}
  $("institutionCode").value=code;
  if(institutionPromise)return institutionPromise;
  institutionPromise=(async()=>{
