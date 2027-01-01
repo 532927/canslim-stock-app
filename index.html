@@ -55,11 +55,15 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 <section class="panel" id="fundamentalPanel">
 <strong>CAN SLIM · C / A 盈利筛选</strong>
-<p class="notice">选中个股后自动读取财报；也可输入6位代码单独分析。C按最新单季度扣非净利润同比，A按最近两个年度扣非净利润同比。</p>
+<p class="notice">C：最新单季度扣非净利润同比≥25%。A：最近两个年度扣非净利润连续增长≥20%，且连续两年ROE/ROIC＞17%、FCF为正、FCF/净利润＞90%、权益乘数≤1.5。重资产行业采用ROIC，其余采用ROE；年度财务数据缺失时A标为未知。</p>
 <div class="search"><input id="fundamentalCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码，如 600519"><button id="analyzeFundamentals" type="button">分析 C / A</button></div>
 <div class="grid" id="fundamentalGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">C · 当季扣非净利润</span><b>等待分析</b><span class="muted">同比门槛 ≥25%</span></div>
-<div class="metric"><span class="muted">A · 年度扣非净利润</span><b>等待分析</b><span class="muted">连续两年增长 ≥20%</span></div>
+<div class="metric"><span class="muted">A · 年度盈利增长</span><b>等待分析</b><span class="muted">连续两年增长 ≥20%</span></div>
+<div class="metric"><span class="muted">ROE / ROIC</span><b>等待分析</b><span class="muted">最近两年均＞17%</span></div>
+<div class="metric"><span class="muted">FCF</span><b>等待分析</b><span class="muted">最近两年均为正</span></div>
+<div class="metric"><span class="muted">FCF / 净利润</span><b>等待分析</b><span class="muted">最近两年均＞90%</span></div>
+<div class="metric"><span class="muted">权益乘数 EM</span><b>等待分析</b><span class="muted">最近两年均≤1.5</span></div>
 </div>
 <p class="status" id="fundamentalStatus">尚未分析。财务数据来自公开财报接口，披露可能存在延迟。</p>
 <p class="notice" id="fundamentalDetail">只使用扣非净利润字段；若数据源未提供该字段，不会改用普通净利润替代。</p>
@@ -823,6 +827,63 @@ function financialNumber(row,keys){
  for(const key of keys){const v=row?.[key];if(v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v)))return Number(v)}
  return null;
 }
+function financialYearEnd(row){
+ const d=financialDate(row);return d&&d.month===12?d.year:null;
+}
+async function fetchFinancialReportRows(code,reportName){
+ const suffix=/^(6|5|9)/.test(code)?".SH":".SZ";
+ const filter='(SECUCODE="'+code+suffix+'")';
+ const url="https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName="+encodeURIComponent(reportName)+"&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=40&sortTypes=-1&sortColumns=REPORT_DATE&source=HSF10&client=PC";
+ const response=await fetchThroughFreeProxy(url,16000),json=await response.json();
+ const rows=json?.result?.data||json?.data?.data||json?.data;
+ if(!Array.isArray(rows)||!rows.length)throw new Error(reportName+"未返回数据");
+ return rows.filter(x=>financialYearEnd(x)!==null);
+}
+function isHeavyAssetIndustry(industry){
+ const text=String(industry||"");
+ return /钢铁|有色金属|煤炭|石油石化|基础化工|化学原料|化学制品|化学纤维|建筑材料|建筑装饰|电力|公用事业|交通运输|港口|航运|航空机场|铁路|房地产|机械设备|工程机械|专用设备|通用设备|汽车|造纸|环保|能源金属|小金属|工业金属|贵金属|通信设备|电网设备|电力设备|水泥|玻璃|航空航天/.test(text);
+}
+async function evaluateAnnualQuality(code,incomeRows){
+ const [mainRows,dupontRows,cashRows]=await Promise.all([
+  fetchFinancialReportRows(code,"RPT_F10_FINANCE_MAINFINADATA").catch(()=>[]),
+  fetchFinancialReportRows(code,"RPT_F10_FINANCE_DUPONT").catch(()=>[]),
+  fetchFinancialReportRows(code,"RPT_F10_FINANCE_GCASHFLOW").catch(()=>[])
+ ]);
+ const merged=new Map();
+ for(const row of [...mainRows,...dupontRows]){
+  const year=financialYearEnd(row);if(year===null)continue;
+  merged.set(year,{...(merged.get(year)||{}),...row});
+ }
+ const cashByYear=new Map(cashRows.map(row=>[financialYearEnd(row),row]));
+ const incomeByYear=new Map(incomeRows.filter(row=>financialYearEnd(row)!==null).map(row=>[financialYearEnd(row),row]));
+ let industry="";
+ try{
+  const map=await loadSwIndustryMap();
+  const stock=Object.entries(map.stocks||{}).find(([key])=>String(key).slice(0,6)===code)?.[1];
+  industry=stock?[stock.l3,stock.l2].filter(Boolean).join(" / "):"";
+ }catch(e){}
+ const heavy=isHeavyAssetIndustry(industry),returnKey=heavy?"ROIC":"ROE";
+ const years=[...merged.keys()].filter(y=>cashByYear.has(y)&&incomeByYear.has(y)).sort((a,b)=>b-a).slice(0,2);
+ if(years.length<2)return {known:false,heavy,industry,returnKey,years,reason:"缺少最近两个完整年度的财务指标、现金流量表或利润表"};
+ const rows=years.map(year=>{
+  const ratio=merged.get(year),cash=cashByYear.get(year),income=incomeByYear.get(year);
+  const roe=financialNumber(ratio,["ROEJQ","ROE_WEIGHT","ROE_AVG","ROE","ROE_WEIGHTED"]);
+  const roic=financialNumber(ratio,["ROIC","ROIC_AVG","ROIC_TTM"]);
+  const em=financialNumber(ratio,["EQY_MULT","EQY_MULT_DUPONT","EQUITY_MULTIPLIER","EQUITY_MULT"]);
+  const ocf=financialNumber(cash,["NETCASH_OPERATE","NETCASH_OPERATE_PK","NET_CASH_FLOWS_FROM_OPERATING_ACTIVITIES"]);
+  const capexRaw=financialNumber(cash,["CONSTRUCT_LONG_ASSET","PURCHASE_CONSTRUCT_LONG_ASSET","CASH_PAID_FOR_FIXED_ASSETS"]);
+  const directFcf=financialNumber(cash,["FCFF","FCFE","FREE_CASH_FLOW","FCF"]);
+  const fcf=ocf!==null&&capexRaw!==null?ocf-Math.abs(capexRaw):directFcf;
+  const netProfit=financialNumber(income,["PARENT_NETPROFIT","NETPROFIT","NET_PROFIT"]);
+  const fcfRatio=fcf!==null&&netProfit!==null&&netProfit>0?fcf/netProfit*100:null;
+  const selectedReturn=heavy?roic:roe;
+  return {year,roe,roic,selectedReturn,em,ocf,capex:capexRaw,fcf,netProfit,fcfRatio,
+   pass:selectedReturn!==null&&selectedReturn>17&&em!==null&&em<=1.5&&fcf!==null&&fcf>0&&fcfRatio!==null&&fcfRatio>90};
+ });
+ const known=rows.every(x=>x.selectedReturn!==null&&x.em!==null&&x.fcf!==null&&x.netProfit!==null&&x.fcfRatio!==null);
+ return {known,heavy,industry,returnKey,years,rows,pass:known&&rows.every(x=>x.pass),
+  reason:known?"": "ROE/ROIC、权益乘数、FCF或净利润字段缺失，不能判定"};
+}
 function financialDate(row){
  const raw=String(row.REPORT_DATE||row.REPORTDATE||row.REPORT_DATE_NAME||"");
  const m=raw.match(/(20\d{2})[-年/]?(\d{1,2})/);
@@ -864,25 +925,37 @@ function evaluateFinancialRows(rows){
  }
  return {c,a,latest,annualCount:annual.length};
 }
-function renderFundamentalResult(result,code){
+function renderFundamentalResult(result,code,quality){
  const c=result.c,annual=result.a;
  const cPass=!!c&&c.growth!==null&&c.growth>=25;
- const aLatest=annual[0],aPrevious=annual[1],aPass=!!aLatest&&!!aPrevious&&aLatest.growth!==null&&aPrevious.growth!==null&&aLatest.growth>=20&&aPrevious.growth>=20;
+ const aLatest=annual[0],aPrevious=annual[1],growthPass=!!aLatest&&!!aPrevious&&aLatest.growth!==null&&aPrevious.growth!==null&&aLatest.growth>=20&&aPrevious.growth>=20;
+ const aPass=growthPass&&quality?.known===true&&quality.pass===true;
  const card=(title,label,detail,color)=>'<div class="metric"><span class="muted">'+title+'</span><b style="color:'+color+'">'+label+'</b><span class="muted">'+detail+'</span></div>';
  const cLabel=!c?"数据不足":c.growth===null?"无法判断":cPass?"符合 C":"未达到 C";
  const cDetail=c?c.year+"年Q"+c.quarter+" · "+formatGrowth(c.growth)+" · 扣非 "+formatProfitYi(c.current):"缺少可比单季度数据";
  let aDetail="缺少连续三个年度的扣非净利润数据";
  if(aLatest&&aPrevious)aDetail=aPrevious.year+"年 "+formatGrowth(aPrevious.growth)+"；"+aLatest.year+"年 "+formatGrowth(aLatest.growth);
- const aLabel=!aLatest||!aPrevious?"数据不足":aPass?"符合 A":"未达到 A";
- $("fundamentalGrid").innerHTML=card("C · 最新单季度扣非净利润",cLabel,cDetail,cPass?"#35c99a":cLabel==="未达到 C"?"#f07878":"#f0c36b")+card("A · 最近两个年度扣非净利润",aLabel,aDetail,aPass?"#35c99a":aLabel==="未达到 A"?"#f07878":"#f0c36b");
+ const growthLabel=!aLatest||!aPrevious?"数据不足":growthPass?"增长达标":"增长未达标";
+ const qualityRows=quality?.rows||[];
+ const qualityDetail=qualityRows.length?qualityRows.map(x=>x.year+"年 "+quality.returnKey+" "+(x.selectedReturn===null?"--":x.selectedReturn.toFixed(2)+"%")+" / FCF "+(x.fcf===null?"--":formatProfitYi(x.fcf))+" / FCF净利比 "+(x.fcfRatio===null?"--":x.fcfRatio.toFixed(1)+"%")+" / EM "+(x.em===null?"--":x.em.toFixed(2))).join("；"):quality?.reason||"年度质量指标不可用";
+ const qualityLabel=!quality?.known?"无法判断":quality.pass?"质量达标":"质量未达标";
+ const aLabel=!growthPass?"未通过":!quality?.known?"待核验":aPass?"符合 A":"未达到 A";
+ const aColor=aPass?"#35c99a":aLabel==="未达到 A"?"#f07878":"#f0c36b";
+ $("fundamentalGrid").innerHTML=
+  card("C · 最新单季度扣非净利润",cLabel,cDetail,cPass?"#35c99a":cLabel==="未达到 C"?"#f07878":"#f0c36b")+
+  card("A · 年度扣非净利润增长",growthLabel,aDetail,growthPass?"#35c99a":"#f07878")+
+  card((quality?.heavy?"ROIC":"ROE")+" · 最近两年",qualityLabel,(quality?.industry||"行业未识别")+"；"+qualityDetail,quality?.known&&quality.pass?"#35c99a":quality?.known?"#f07878":"#f0c36b")+
+  card("A · 最终判定",aLabel,"增长两年≥20% + 回报率>17% + FCF>0 + FCF/净利润>90% + EM≤1.5",aColor);
  setCanSlimDimension("C",cLabel==="数据不足"||cLabel==="无法判断"?null:cPass,cDetail);
- setCanSlimDimension("A",aLabel==="数据不足"?null:aPass,aDetail);
- $("fundamentalStatus").textContent=code+" · 财报数据读取成功；C与A分别判断，不合并成买入信号。";
- const rows=[];
- if(c)rows.push("C比较：本期 "+formatProfitYi(c.current)+"，上年同期 "+formatProfitYi(c.previous)+"。");
- if(annual.length)rows.push("年度扣非净利润："+annual.slice(0,3).map(x=>x.year+"年 "+formatProfitYi(x.profit)).join("；")+"。");
- $("fundamentalDetail").textContent=rows.join(" ")+(rows.length?" 增速按报告期数据计算。":"未取得可用扣非净利润字段，不能判定。");
+ setCanSlimDimension("A",!growthPass?false:quality?.known!==true?null:aPass,"年度扣非增长："+aDetail+"；资本回报/现金流/杠杆："+qualityDetail);
+ $("fundamentalStatus").textContent=code+" · 财报数据读取完成；A必须同时通过盈利增长、资本回报、现金流和杠杆四组条件。";
+ const detailRows=[];
+ if(c)detailRows.push("C比较："+formatProfitYi(c.current)+"，上年同期 "+formatProfitYi(c.previous)+"。");
+ if(annual.length)detailRows.push("年度扣非净利润："+annual.slice(0,3).map(x=>x.year+"年 "+formatProfitYi(x.profit)).join("；")+"。");
+ detailRows.push("质量指标："+qualityDetail);
+ $("fundamentalDetail").textContent=detailRows.join(" ");
 }
+
 let fundamentalPromise=null;
 async function analyzeFundamentals(code){
  code=String(code||$("fundamentalCode").value||currentCode).trim();
@@ -911,7 +984,8 @@ async function analyzeFundamentals(code){
    }
    const result=evaluateFinancialRows(rows);
    if(!result.c&&!result.a.length)throw new Error("未找到扣非净利润字段或有效报告期；该公司/接口可能暂不支持");
-   renderFundamentalResult(result,code);
+   const quality=await evaluateAnnualQuality(code,rows);
+   renderFundamentalResult(result,code,quality);
    $("fundamentalStatus").textContent=code+(fromCache?" · 使用本地缓存财报（非最新）":" · 财报数据读取成功")+"；报告披露日期以数据源为准。";
   }catch(e){
    $("fundamentalGrid").innerHTML='<div class="metric"><span class="muted">C · 当季盈利</span><b>无法判断</b><span class="muted">没有足够可靠的扣非数据</span></div><div class="metric"><span class="muted">A · 年度盈利</span><b>无法判断</b><span class="muted">没有足够可靠的扣非数据</span></div>';
