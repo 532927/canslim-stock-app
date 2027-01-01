@@ -44,7 +44,7 @@ def probe_rank():
     return {"pages": pages}
 
 def probe_kline(symbol):
-    params = urllib.parse.urlencode({"_var": "kline_dayqfq", "param": f"{symbol},day,,,{160},qfq"})
+    params = urllib.parse.urlencode({"_var": "kline_dayqfq", "param": f"{symbol},day,,,{260},qfq"})
     raw = get_bytes("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?" + params).decode("utf-8", errors="replace")
     body = raw[raw.find("=") + 1:] if "=" in raw else raw
     obj = json.loads(body)
