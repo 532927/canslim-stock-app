@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10151f">
-<meta name="description" content="个人使用的 A 股 CAN SLIM 研究工具">
+<meta name="description" content="A股公开数据与CAN SLIM量化规则研究工具；不构成投资建议或投资咨询">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>CAN SLIM 选股助手</title>
+<title>CAN SLIM 规则研究工具</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif;background:#0d1320;color:#edf2fa}
 *{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 13px env(safe-area-inset-bottom);max-width:900px;margin-inline:auto}
@@ -37,7 +37,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </style>
 </head>
 <body>
-<header><h1>CAN SLIM 选股助手</h1><p>个人 A 股成长股研究工具 · 行情图表测试版</p></header>
+<header><h1>CAN SLIM 规则研究工具</h1><p>个人 A 股公开数据分析与量化规则研究 · 非投资咨询服务</p></header>\n<section class="panel" id="disclaimerPanel" style="border-color:#8b6a37;background:#211d18">\n<strong>重要声明 · 非投资建议</strong>\n<p class="notice" style="color:#f0dfbd">本工具仅用于公开市场信息展示、量化规则研究与学习交流，不构成任何证券投资建议、投资咨询、证券推荐或买卖指令。所有筛选结果仅表示公开数据与预设规则的匹配情况，不代表股票未来表现，也不保证准确性或收益。数据可能延迟、缺失或存在错误；请勿仅凭本工具作出投资决定。</p>\n</section>
 <section class="panel">
 <strong>个股 K 线</strong>
 <div class="search"><input id="code" type="search" maxlength="30" autocomplete="off" placeholder="输入企业名称或股票代码，如 贵州茅台 / 600519"><button id="search">搜索</button></div><div id="searchResults" class="search-results"></div>
@@ -54,7 +54,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="status">数据来源：腾讯财经公开历史行情接口，经免费跨域中转读取；可能限流或调整。</p>
 </section>
 <section class="panel" id="fundamentalPanel">
-<strong>CAN SLIM · C / A 盈利筛选</strong>
+<strong>规则研究 · C / A 盈利数据分析</strong>
 <p class="notice">C：最新单季度扣非净利润同比≥25%。A：最近两个年度扣非净利润连续增长≥20%，且连续两年ROE/ROIC＞17%、FCF为正、FCF/净利润＞90%、权益乘数≤1.5。重资产行业采用ROIC，其余采用ROE；年度财务数据缺失时A标为未知。</p>
 <div class="search"><input id="fundamentalCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码，如 600519"><button id="analyzeFundamentals" type="button">分析 C / A</button></div>
 <div class="grid" id="fundamentalGrid" style="margin-top:11px">
@@ -70,7 +70,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 
 <section class="panel" id="nsPanel">
-<strong>CAN SLIM · N / S 新变化与供需</strong>
+<strong>规则研究 · N / S 新变化与供需数据</strong>
 <p class="notice">S：流通市值30亿～300亿元。N：先用52周价格高点判断；新产品、新技术、新业务或管理层变化需要结合公告人工核实。</p>
 <div class="grid" id="nsGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">N · 新高 / 新变化</span><b id="nSignal">等待个股K线</b><span class="muted" id="nDetail">需要日K或周K数据</span></div>
@@ -90,7 +90,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
  <p class="notice">识别口径：成交量≥此前5个交易日平均量的150%；追加日要求最低价较前收盘下探≥2.5%、收盘涨跌幅在-1%至+0.5%之间；派发日要求最高价较前收盘冲高≥2.5%、收盘涨跌幅在-0.5%至+1%之间。只统计最近21个交易日，不把当日成交量计入五日均量。</p>
  </section>
 <section class="panel" id="institutionPanel">
-<strong>CAN SLIM · I 机构持仓</strong>
+<strong>规则研究 · I 机构公开持仓数据</strong>
 <p class="notice">公募基金 + 国家队公开持仓；北向资金为可选补充。所有持仓均按公开披露期展示，不把主力资金流冒充机构持仓。</p>
 <div class="search"><input id="institutionCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeInstitution" type="button">分析 I</button></div>
 <div class="grid" id="institutionGrid" style="margin-top:11px">
@@ -101,7 +101,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="notice" id="institutionDetail">I以公募基金和国家队公开披露为主；北向资金为可选项，不以主力资金流冒充机构持仓。</p>
 </section>
 <section class="panel" id="leaderPanel">
-<strong>CAN SLIM · L 行业景气度与申万龙头</strong>
+<strong>规则研究 · L 行业数据与申万行业排名</strong>
 <p class="notice">只分析申万二级与申万三级，不使用申万一级。三级行业有至少5家成分股时，按三级行业内前2名判断；不足5家时回退到所属二级行业前3名。</p>
 <button id="refreshLeaderIndustry" type="button" style="width:100%">刷新二级行业与三级归属</button>
 <div class="grid" id="leaderIndustryGrid" style="margin-top:11px">
@@ -156,7 +156,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="status" id="marketStatus">正在获取指数历史行情…</p><button id="retryMarket" type="button" style="width:100%;margin-top:8px">重新加载大盘数据</button>
 </section>
 <section class="panel">
-<strong>CAN SLIM · M 大盘环境判断</strong>
+<strong>规则研究 · M 市场环境数据观察</strong>
 <p class="notice">自动使用沪深300和中证500最近日K数据，计算20日均线及其近5个交易日方向。只判断市场环境，不代替买卖决策。</p>
 <div class="grid" id="marketSignalGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">沪深300 · M</span><b>等待数据</b><span class="muted">需要日K数据</span></div>
@@ -168,18 +168,18 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <section class="panel">
 
 <section class="panel" id="canSlimScorePanel">
-<strong>CAN SLIM · 七维综合评分</strong>
-<p class="notice">按当前个股逐项汇总C/A/S/L/I/N/M。只有数据明确且达到规则才计为通过；失败与未知分开统计。</p>
+<strong>预设规则匹配情况 · 七维数据汇总</strong>
+<p class="notice">按预设条件汇总当前个股C/A/S/L/I/N/M数据。此处仅展示规则匹配状态，不构成证券评级、推荐或交易判断；数据失败与未知分开统计。</p>
 <div class="grid" id="canSlimScoreGrid" style="margin-top:10px"></div>
 <p class="status" id="canSlimScoreSummary">选择个股并完成分析后生成七维评分。</p>
 </section>
 <section class="panel" id="marketScanPanel">
-<strong>全市场候选扫描 · 观察名单</strong>
-<p class="notice">第一阶段使用官方申万成分映射与已验证三级行业景气前十构建候选池；尚未逐股验证的财报、机构持仓等项目不会伪装成通过。</p>
-<div class="search"><button id="runMarketCandidateScan" type="button" style="flex:1">扫描强势行业候选</button><button id="addCurrentToWatchlist" type="button">加入当前个股</button></div>
-<div class="metric" style="margin-top:10px"><span class="muted">扫描状态</span><b id="marketScanStatus">等待扫描</b><span class="muted" id="marketScanDetail">观察名单保存在本机。</span></div>
+<strong>全市场规则筛查 · 研究观察池</strong>
+<p class="notice">研究观察池仅用于查看公开数据与预设量化条件的匹配情况，不代表推荐或建议。只有C/A/S/L/I/N全部有可核验数据且明确满足条件的股票，才可列入规则匹配名单；未知项目单独列示，不得视为通过。</p>
+<div class="search"><button id="runMarketCandidateScan" type="button" style="flex:1">运行预设规则筛查</button><button id="addCurrentToWatchlist" type="button">加入本机研究清单</button></div>
+<div class="metric" style="margin-top:10px"><span class="muted">扫描状态</span><b id="marketScanStatus">等待扫描</b><span class="muted" id="marketScanDetail">本机研究清单仅供个人记录，不构成推荐。</span></div>
 <div id="marketScanList" style="margin-top:10px"></div>
-<div style="margin-top:12px;border-top:1px solid #263b57;padding-top:10px"><strong>我的观察名单</strong><div id="watchlistView" style="margin-top:8px" class="notice">尚未添加股票。</div></div>
+<div style="margin-top:12px;border-top:1px solid #263b57;padding-top:10px"><strong>我的本机研究清单</strong><div id="watchlistView" style="margin-top:8px" class="notice">尚未添加股票。</div></div>
 </section>
 <strong>CAN SLIM 核心筛选框架</strong>
 <div class="grid" style="margin-top:11px">
@@ -193,7 +193,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </div>
 <p class="status">RS全市场评级已暂不采用；L行业排名将在接入并验证申万行业分类与成分股数据后显示。I持仓以公开披露为准。</p>
 </section>
-<footer>个人研究用途 · 不构成投资建议 · 行情可能延迟或缺失</footer>
+<footer>仅供公开信息研究与学习 · 不构成任何证券投资建议、投资咨询、证券推荐或买卖指令。规则筛查结果不代表未来表现，不保证准确性或收益。数据可能延迟、缺失或存在错误。请独立核验信息并自行判断。</footer>
 <script>
 const $=id=>document.getElementById(id);
 const canSlimDimensionState={C:null,A:null,S:null,L:null,I:null,N:null,M:null};
