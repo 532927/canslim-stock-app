@@ -43,6 +43,17 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="notice" id="selection">输入6位股票代码后查询。日K加载约600根，周K加载约260根。</p>
 <p class="status" id="status">数据来源：腾讯财经公开历史行情接口，经免费跨域中转读取；可能限流或调整。</p>
 </section>
+<section class="panel" id="fundamentalPanel">
+<strong>CAN SLIM · C / A 盈利筛选</strong>
+<p class="notice">选中个股后自动读取财报；也可输入6位代码单独分析。C按最新单季度扣非净利润同比，A按最近两个年度扣非净利润同比。</p>
+<div class="search"><input id="fundamentalCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码，如 600519"><button id="analyzeFundamentals" type="button">分析 C / A</button></div>
+<div class="grid" id="fundamentalGrid" style="margin-top:11px">
+<div class="metric"><span class="muted">C · 当季扣非净利润</span><b>等待分析</b><span class="muted">同比门槛 ≥25%</span></div>
+<div class="metric"><span class="muted">A · 年度扣非净利润</span><b>等待分析</b><span class="muted">连续两年增长 ≥20%</span></div>
+</div>
+<p class="status" id="fundamentalStatus">尚未分析。财务数据来自公开财报接口，披露可能存在延迟。</p>
+<p class="notice" id="fundamentalDetail">只使用扣非净利润字段；若数据源未提供该字段，不会改用普通净利润替代。</p>
+</section>
 <section class="panel">
 <strong>实时行情数据</strong>
 <div class="info" style="align-items:center;margin:10px 0">
@@ -79,17 +90,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </div>
 <p class="status" id="marketSignalSummary">正在计算市场趋势…</p>
 </section>
-<section class="panel" id="fundamentalPanel">
-<strong>CAN SLIM · C / A 盈利筛选</strong>
-<p class="notice">选中个股后自动读取财报；也可输入6位代码单独分析。C按最新单季度扣非净利润同比，A按最近两个年度扣非净利润同比。</p>
-<div class="search"><input id="fundamentalCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码，如 600519"><button id="analyzeFundamentals" type="button">分析 C / A</button></div>
-<div class="grid" id="fundamentalGrid" style="margin-top:11px">
-<div class="metric"><span class="muted">C · 当季扣非净利润</span><b>等待分析</b><span class="muted">同比门槛 ≥25%</span></div>
-<div class="metric"><span class="muted">A · 年度扣非净利润</span><b>等待分析</b><span class="muted">连续两年增长 ≥20%</span></div>
-</div>
-<p class="status" id="fundamentalStatus">尚未分析。财务数据来自公开财报接口，披露可能存在延迟。</p>
-<p class="notice" id="fundamentalDetail">只使用扣非净利润字段；若数据源未提供该字段，不会改用普通净利润替代。</p>
-</section>
+
 <section class="panel">
 <strong>CAN SLIM 核心筛选框架</strong>
 <div class="grid" style="margin-top:11px">
