@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10151f">
+<meta name="description" content="A-share CAN SLIM stock research app">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>CAN SLIM 选股助手</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif;background:#0d1320;color:#edf2fa}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);max-width:760px;margin-inline:auto}
+header{padding:24px 4px 18px}h1{font-size:25px;margin:0 0 6px}p{color:#9eabc0;line-height:1.6;margin:6px 0}
+.panel{background:#172235;border:1px solid #263650;border-radius:16px;padding:16px;margin:12px 0}
+.search{display:flex;gap:8px;margin-top:16px}input{min-width:0;flex:1;background:#0e1828;color:#fff;border:1px solid #344762;border-radius:10px;padding:13px;font-size:16px}
+button{border:0;border-radius:10px;padding:0 16px;background:#3979d6;color:white;font-size:15px;font-weight:650}
+.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{padding:10px 16px;background:#26364e}.tabs button.active{background:#3979d6}
+.chart{height:210px;border-radius:12px;background:repeating-linear-gradient(to bottom,#1c2b40 0,#1c2b40 1px,transparent 1px,transparent 52px);display:grid;place-items:center;color:#8495ae;text-align:center;padding:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#101b2c;padding:12px;border-radius:10px}.metric b{display:block;font-size:18px;margin-top:5px}.muted{font-size:12px;color:#91a0b7}
+.notice{font-size:13px;color:#c6d2e3}.status{color:#f2c879;font-size:13px}
+footer{color:#71819a;font-size:12px;text-align:center;padding:22px 0}
+</style>
+</head>
+<body>
+<header><h1>CAN SLIM 选股助手</h1><p>面向 A 股的成长股研究工具 · 初始版本</p></header>
+<section class="panel">
+<strong>个股图表</strong>
+<div class="search"><input id="code" inputmode="numeric" maxlength="6" placeholder="输入股票代码，如 600519"><button id="search">查看</button></div>
+<div class="tabs"><button class="active" data-period="日K">日K</button><button data-period="周K">周K</button></div>
+<div class="chart" id="chart">行情数据接口正在接入<br>当前不会显示虚构行情</div>
+<p class="notice" id="selection">尚未选择股票</p>
+</section>
+<section class="panel">
+<strong>CAN SLIM 核心筛选框架</strong>
+<div class="grid" style="margin-top:12px">
+<div class="metric"><span class="muted">C · 当季盈利</span><b>≥ 25%</b><span class="muted">剔除一次性收入</span></div>
+<div class="metric"><span class="muted">A · 年度盈利</span><b>≥ 20%</b><span class="muted">连续两年</span></div>
+<div class="metric"><span class="muted">S · 流通市值</span><b>30–300 亿</b><span class="muted">人民币</span></div>
+<div class="metric"><span class="muted">L · 行业地位</span><b>三级行业前 2</b><span class="muted">申万行业</span></div>
+<div class="metric"><span class="muted">I · 机构持仓</span><b>北向 + 公募</b><span class="muted">注意披露时滞</span></div>
+<div class="metric"><span class="muted">M · 大盘趋势</span><b>沪深300 + 中证500</b><span class="muted">结合20日均线</span></div>
+</div>
+<p class="status">提示：目前是可安装的基础界面，尚未接入真实行情与财务数据，筛选结果不会冒充真实数据。</p>
+</section>
+<footer>CAN SLIM A股研究工具 · 数据接入与指标校验进行中</footer>
+<script>
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
+document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("chart").textContent=b.dataset.period+" 图表视图：等待真实行情数据接口"}));
+document.getElementById("search").addEventListener("click",()=>{const code=document.getElementById("code").value.trim();document.getElementById("selection").textContent=/^\\d{6}$/.test(code)?"已选择股票代码："+code+"（行情接口尚未接入）":"请输入6位A股股票代码";});
+</script>
+</body>
+</html>
