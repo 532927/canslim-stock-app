@@ -16,8 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Test 500 A-shares with Tencent and Eastmoney fallback (no publishing)
-        run: python scripts/build_rs_universe.py --limit 500 --workers 3 --output /tmp/rs-universe-test.json
+      - name: Test 1000 A-shares with Tencent and Eastmoney fallback (no publishing)
+        run: python scripts/build_rs_universe.py --limit 1000 --workers 3 --output /tmp/rs-universe-test.json
       - name: Validate output structure
         run: |
           python - <<'PY'
