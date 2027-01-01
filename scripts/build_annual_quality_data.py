@@ -123,13 +123,13 @@ def process_stock(item):
             }
         year_sets = [set(result[key]) for key in REPORTS]
         common = sorted(set.intersection(*year_sets))[-3:] if year_sets else []
-        if len(common) < 2 or any(
+        if len(common) < 3 or any(
             not all(result[k].get(y, {}).get(field) is not None for field in REQUIRED[k])
             for k in REPORTS for y in common
         ):
             result["status"] = "partial"
             result["commonYears"] = common
-            result["error"] = "required annual rows or fields missing"
+            result["error"] = "three consecutive annual rows or required fields missing"
         else:
             result["status"] = "complete"
             result["commonYears"] = common
