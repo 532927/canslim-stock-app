@@ -80,7 +80,8 @@ def main():
         result["kline"] = probe_kline("sh600519")
     except Exception as exc:
         result["errors"].append(f"kline: {type(exc).__name__}: {exc}")
-    result["sw_industry_indexes"] = probe_industry_indexes()\n    print(json.dumps(result, ensure_ascii=False, indent=2))
+    result["sw_industry_indexes"] = probe_industry_indexes()
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
     main()
