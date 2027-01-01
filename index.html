@@ -425,25 +425,26 @@ async function analyzeSupply(code){
  code=String(code||$("supplyCode").value||currentCode).trim();
  if(!/^\d{6}$/.test(code)){$("nsStatus").textContent="请输入正确的6位A股代码。";return}
  $("supplyCode").value=code;$("sSignal").textContent="读取中…";$("sDetail").textContent="正在查询流通市值";
- $("nsStatus").textContent="正在读取 "+code+" 的流通市值…";
+ $("nsStatus").textContent="优先通过腾讯财经直连读取流通市值…";
  try{
-  const market=/^(6|5|9)/.test(code)?"1":"0";
-  const url="https://push2.eastmoney.com/api/qt/stock/get?fltt=2&invt=2&fields=f57,f58,f84,f85,f116,f117&secid="+market+"."+code;
-  const response=await fetchThroughFreeProxy(url,15000),json=await response.json(),row=json?.data;
-  const returnedCode=String(row?.f57||"");
-  const cap=Number(row?.f117);
-  if(returnedCode!==code)throw new Error("接口返回的股票代码不匹配");
-  if(!Number.isFinite(cap)||cap<=0)throw new Error("东方财富未返回有效流通市值（f117）；可能是接口字段缺失或该证券不支持");
-  if(cap>1e15)throw new Error("流通市值字段单位异常，已停止显示，避免误判");
-  const yi=cap/1e8,pass=cap>=3e9&&cap<=3e10;
+  const symbol=tencentSymbol(code),globalName="v_"+symbol;
+  const url="https://qt.gtimg.cn/q="+symbol+"&_="+Date.now();
+  const raw=String(await loadScriptGlobal(url,globalName,12000,"gbk"));
+  const fields=raw.split("~");
+  const returnedCode=String(fields[2]||"").trim();
+  const name=String(fields[1]||code).trim();
+  const yi=Number(fields[44]);
+  if(returnedCode!==code)throw new Error("腾讯行情返回的股票代码不匹配");
+  if(fields.length<46||!Number.isFinite(yi)||yi<=0||yi>1e7)throw new Error("腾讯行情未返回有效流通市值字段（第45项）");
+  const pass=yi>=30&&yi<=300;
   $("sSignal").textContent=pass?"符合 S":"不符合 S";
   $("sSignal").style.color=pass?"#35c99a":"#f07878";
-  $("sDetail").textContent=(row.f58||code)+" · 流通市值 "+yi.toFixed(2)+"亿元（东方财富）";
-  $("nsStatus").textContent="S数据读取成功；来源：东方财富个股详情接口 f117（流通市值，单位：元），换算为亿元。";
+  $("sDetail").textContent=name+" · 流通市值 "+yi.toFixed(2)+"亿元（腾讯财经）";
+  $("nsStatus").textContent="S数据读取成功；来源：腾讯财经直连接口，流通市值单位为亿元。标准：30亿～300亿元。";
  }catch(e){
   $("sSignal").textContent="无法判断";$("sSignal").style.color="#f0c36b";
   $("sDetail").textContent=e.message||"接口读取失败";
-  $("nsStatus").textContent="S读取失败："+(e.message||"网络异常")+"；可稍后重试。";
+  $("nsStatus").textContent="S读取失败："+(e.message||"网络异常")+"；本次未使用免费中转，稍后可重试。";
  }
 }
 async function loadKline(){
