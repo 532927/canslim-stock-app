@@ -69,7 +69,7 @@ def main():
                 annual_rows = [r for r in rows if report_date(r)[5:10] == "12-31"]
                 item.update({"httpStatus": status, "rowCount": len(rows),
                              "reportDates": years[:12], "fieldNames": relevant,
-                             "sampleRows": rows[:2], "annualRows": annual_rows[-3:]})
+                             "sampleRows": rows[:2], "annualRows": annual_rows[:3]})
                 if not rows:
                     failures += 1
             except Exception as exc:
