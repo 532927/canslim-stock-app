@@ -802,6 +802,12 @@ async function analyzeInstitution(code){
 function quoteCard(q,label){
  const up=Number(q.pct)>0,down=Number(q.pct)<0,color=up?"#f07878":down?"#35c99a":"#d5deea";
  const change=(q.change==null?"--":(q.change>0?"+":"")+fmtQuote(q.change)),pct=(q.pct==null?"--":(q.pct>0?"+":"")+fmtQuote(q.pct)+"%");
+ const details="开 "+fmtQuote(q.open)+" · 高 "+fmtQuote(q.high)+" · 低 "+fmtQuote(q.low),turnover=q.amount>0?" · 额 "+(q.amount>=1e8?(q.amount/1e8).toFixed(2)+"亿":(q.amount/1e4).toFixed(0)+"万"):"";
+ return '<div class="metric"><span class="muted">'+label+'</span><b style="color:'+color+'">'+fmtQuote(q.price)+'</b><span class="muted">'+change+' · '+pct+'</span><span class="muted">'+details+turnover+'</span></div>';
+}
+function stockQuoteCard(q,label){
+ const up=Number(q.pct)>0,down=Number(q.pct)<0,color=up?"#f07878":down?"#35c99a":"#d5deea";
+ const change=(q.change==null?"--":(q.change>0?"+":"")+fmtQuote(q.change)),pct=(q.pct==null?"--":(q.pct>0?"+":"")+fmtQuote(q.pct)+"%");
  const details="开 "+fmtQuote(q.open)+"　高 "+fmtQuote(q.high)+"　低 "+fmtQuote(q.low),turnover=q.amount>0?"　成交额 "+(q.amount>=1e8?(q.amount/1e8).toFixed(2)+"亿":(q.amount/1e4).toFixed(0)+"万"):"";
  return '<div class="stock-quote-card"><div class="stock-quote-main"><div class="stock-quote-name">'+label+'</div><div class="stock-quote-price" style="color:'+color+'">'+fmtQuote(q.price)+'</div></div><div class="stock-quote-change" style="color:'+color+'"><div>'+change+'</div><div class="stock-quote-pct">'+pct+'</div></div><div class="stock-quote-details">'+details+turnover+'</div></div>';
 }
@@ -809,15 +815,22 @@ function renderQuoteSnapshot(data,source,savedAt){
  const labels=indexQuoteDefs.map(x=>{const q=data[x.code];return q?quoteCard(q,x.name):'<div class="metric"><span class="muted">'+x.name+'</span><b>--</b><span class="muted">该数据源未返回</span></div>'});
  $("quoteGrid").innerHTML=labels.join("");
  const stockQuote=data[currentCode];
- $("stockQuotePanel").innerHTML=currentCode?(stockQuote&&Number.isFinite(stockQuote.price)?quoteCard(stockQuote,(currentName||stockQuote.name||currentCode)+" · "+currentCode):'<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">暂未取得个股实时报价；可点击下方“刷新行情”重试。</div></div>'):'<div class="stock-quote-card"><div class="stock-quote-name">个股实时价格</div><div class="stock-quote-state">搜索股票后显示价格、涨跌额与涨跌幅。</div></div>';
+ $("stockQuotePanel").innerHTML=currentCode?(stockQuote&&Number.isFinite(stockQuote.price)?stockQuoteCard(stockQuote,(currentName||stockQuote.name||currentCode)+" · "+currentCode):'<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">暂未取得个股实时报价；可点击下方“刷新行情”重试。</div></div>'):'<div class="stock-quote-card"><div class="stock-quote-name">个股实时价格</div><div class="stock-quote-state">搜索股票后显示价格、涨跌额与涨跌幅。</div></div>';
  $("quoteStatus").textContent="数据源："+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+" · 获取时间："+new Date(savedAt).toLocaleString()+" · 具体行情时效以数据源为准。";
 }
 let quoteRefreshPromise=null;
 async function refreshQuotes(){
- if(quoteRefreshPromise)return quoteRefreshPromise;
- const source=$("quoteSource").value,codes=indexQuoteDefs.map(x=>x.code);if(currentCode)codes.push(currentCode);
+ const source=$("quoteSource").value,requestedCode=currentCode;
+ if(quoteRefreshPromise){
+  await quoteRefreshPromise;
+  if(currentCode&&(!window.lastQuoteSnapshot||window.lastQuoteSnapshot.source!==source||!window.lastQuoteSnapshot.data?.[currentCode]))return refreshQuotes();
+  return;
+ }
+ const codes=indexQuoteDefs.map(x=>x.code);if(requestedCode)codes.push(requestedCode);
  const now=Date.now();
- if(window.lastQuoteSnapshot&&window.lastQuoteSnapshot.source===source&&now-window.lastQuoteSnapshot.savedAt<15000){renderQuoteSnapshot(window.lastQuoteSnapshot.data,source,window.lastQuoteSnapshot.savedAt);return}
+ if(window.lastQuoteSnapshot&&window.lastQuoteSnapshot.source===source&&now-window.lastQuoteSnapshot.savedAt<15000&&(!requestedCode||window.lastQuoteSnapshot.data?.[requestedCode])){
+  renderQuoteSnapshot(window.lastQuoteSnapshot.data,source,window.lastQuoteSnapshot.savedAt);return;
+ }
  quoteRefreshPromise=(async()=>{
   $("quoteStatus").textContent="正在从"+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+"获取行情…";
   try{
@@ -825,15 +838,15 @@ async function refreshQuotes(){
    window.lastQuoteSnapshot={source,savedAt:Date.now(),data};
    try{localStorage.setItem("canslim-quotes-"+source,JSON.stringify({savedAt:Date.now(),data}))}catch(e){}
    renderQuoteSnapshot(data,source,Date.now());
+   if(requestedCode&&!data[requestedCode])$("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||requestedCode)+' · '+requestedCode+'</div><div class="stock-quote-state">'+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+'已返回指数行情，但没有返回该股票报价；请切换行情源或稍后重试。</div></div>';
   }catch(e){
    let cached=null;try{cached=JSON.parse(localStorage.getItem("canslim-quotes-"+source)||"null")}catch(x){}
-   if(cached&&cached.data&&Date.now()-cached.savedAt<7*24*60*60*1000){renderQuoteSnapshot(cached.data,source,cached.savedAt);$("quoteStatus").textContent="实时行情暂不可用，当前显示缓存（"+new Date(cached.savedAt).toLocaleString("zh-CN")+"），不是最新报价。错误："+(e.message||"网络异常")}
-   else {$("quoteStatus").textContent="获取失败："+(e.message||"网络或接口异常")+"。可稍后重试。";if(currentCode)$("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">实时价格读取失败：'+(e.message||"网络或接口异常")+'</div></div>'}
+   if(cached&&cached.data&&Date.now()-cached.savedAt<7*24*60*60*1000&&(!requestedCode||cached.data[requestedCode])){renderQuoteSnapshot(cached.data,source,cached.savedAt);$("quoteStatus").textContent="实时行情暂不可用，当前显示缓存（"+new Date(cached.savedAt).toLocaleString("zh-CN")+"），不是最新报价。错误："+(e.message||"网络异常")}
+   else {$("quoteStatus").textContent="获取失败："+(e.message||"网络或接口异常")+"。可稍后重试。";if(requestedCode)$("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||requestedCode)+' · '+requestedCode+'</div><div class="stock-quote-state">实时价格读取失败：'+(e.message||"网络或接口异常")+'</div></div>'}
   }
  })().finally(()=>{quoteRefreshPromise=null});
  return quoteRefreshPromise;
 }
-
 document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{
  document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");
  period=b.dataset.period;viewCount=period==="day"?60:50;
