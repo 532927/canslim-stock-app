@@ -270,6 +270,7 @@ def main():
     result["legulegu"] = probe_legulegu()
     result["sw_official"] = probe_sw_official()
     result["ths_industry"] = probe_ths_industry()\n    result["ths_api_assets"] = probe_ths_api_assets()\n    result["sw_frontend_assets"] = probe_sw_frontend_assets()
+    result["sw_direct_api"] = probe_sw_direct_api()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
