@@ -133,8 +133,39 @@ def probe_eastmoney_sw3():
     return {"total": node.get("total"), "returned": len(boards), "boards_sample": boards[:12],
             "boards_last": boards[-3:], "samples": samples}
 
+def probe_sw_official():
+    out = []
+    for code, name in [("850111", "种子"), ("850113", "其他种植业"), ("850122", "粮食种植")]:
+        url = "https://www.swsresearch.com/institute_sw/allIndex/releasedIndex/releasedetail?" + urllib.parse.urlencode({"code": code, "name": name})
+        try:
+            raw = get_bytes(url)
+            html = raw.decode("utf-8", errors="replace")
+            out.append({"code": code, "name": name, "bytes": len(raw),
+                        "title": re.findall(r"<title[^>]*>(.*?)</title>", html, flags=re.I|re.S)[:1],
+                        "has_code": code in html, "has_history_words": any(x in html for x in ("历史行情", "日期", "收盘")),
+                        "scripts": re.findall(r"<script[^>]+src=['\\\"]([^'\\\"]+)", html, flags=re.I)[:20],
+                        "snippet": html[:1200]})
+        except Exception as exc:
+            out.append({"code": code, "name": name, "error": f"{type(exc).__name__}: {exc}"})
+    return out
+
+def probe_ths_industry():
+    out = []
+    for code in ("881121", "881273", "881101"):
+        url = "https://q.10jqka.com.cn/thshy/detail/code/" + code + "/"
+        try:
+            raw = get_bytes(url)
+            html = raw.decode("gbk", errors="replace")
+            out.append({"code": code, "bytes": len(raw),
+                        "title": re.findall(r"<title[^>]*>(.*?)</title>", html, flags=re.I|re.S)[:1],
+                        "has_kline": any(x in html.lower() for x in ("kline", "chart", "history")),
+                        "snippet": html[:1000]})
+        except Exception as exc:
+            out.append({"code": code, "error": f"{type(exc).__name__}: {exc}"})
+    return out
+
 def main():
-    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "sw_official": [], "ths_industry": [], "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
@@ -153,7 +184,7 @@ def main():
         result["eastmoney_sw3"] = probe_eastmoney_sw3()
     except Exception as exc:
         result["errors"].append(f"eastmoney_sw3: {type(exc).__name__}: {exc}")
-    result["legulegu"] = probe_legulegu()
+    result["legulegu"] = probe_legulegu()\n    result["sw_official"] = probe_sw_official()\n    result["ths_industry"] = probe_ths_industry()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
