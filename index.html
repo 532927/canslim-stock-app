@@ -102,6 +102,15 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <button id="refreshLeaderIndustry" type="button" style="width:100%">刷新二级行业与三级归属</button>
 <div class="grid" id="leaderIndustryGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">申万二级 / 三级</span><b>等待数据</b><span class="muted">读取二级行业强度及官方三级成分映射</span></div>
+<div style="margin-top:14px;padding-top:12px;border-top:1px solid #263b57">
+ <strong>申万三级行业景气度 · 前十</strong>
+ <p class="notice">评分＝近5日涨幅10%＋近20日涨幅35%＋近60日涨幅35%＋成分股上涨比例20%。只纳入官方指数成分核验通过、历史行情日期一致且个股行情覆盖达标的行业。</p>
+ <button id="refreshIndustryStrength" type="button" style="width:100%">刷新三级行业景气度</button>
+ <div class="grid" id="industryStrengthGrid" style="margin-top:10px">
+  <div class="metric"><span class="muted">景气度前十</span><b>等待数据</b><span class="muted">正在读取已验证的行业榜单</span></div>
+ </div>
+ <p class="status" id="industryStrengthStatus">尚未读取行业景气度数据。</p>
+</div>
 </div>
 <div class="metric" id="selectedSwIndustry" style="margin-top:10px"><b>当前个股申万三级归属</b><span class="muted">先搜索并选择一只个股，再刷新行业数据。</span></div>
 <p class="status" id="leaderIndustryStatus">尚未读取申万二级、三级行业数据；不会用申万一级或概念板块代替。</p>
@@ -1044,6 +1053,32 @@ async function loadLeaderIndustry(){
  return leaderIndustryPromise;
 }
 
+
+let industryStrengthPromise=null;
+async function loadIndustryStrength(){
+ if(industryStrengthPromise)return industryStrengthPromise;
+ industryStrengthPromise=(async()=>{
+  const grid=$("industryStrengthGrid"),status=$("industryStrengthStatus");
+  status.textContent="正在读取申万官方三级行业景气度榜单…";
+  try{
+   const response=await fetch("./data/sw_industry_strength.json?ts="+Date.now(),{cache:"no-store",credentials:"omit"});
+   if(!response.ok)throw new Error("行业景气度数据读取失败（HTTP "+response.status+"）");
+   const data=await response.json(),rows=Array.isArray(data.top10)?data.top10:[];
+   if(data.schemaVersion!==1||rows.length!==10||!data.coverage||data.tradeDate==null)throw new Error("榜单完整性校验未通过，不显示部分排名");
+   const fmt=(v)=>((Number(v)>0?"+":"")+Number(v).toFixed(2)+"%");
+   grid.innerHTML=rows.map((x,i)=>{
+    const validation=x.indexComponentValidation||{},rank=i+1;
+    return '<div class="metric"><span class="muted">第 '+rank+' 名 · '+escapeIndustryText(x.l2||"")+'</span><b>'+escapeIndustryText(x.l3||"")+'</b><span class="muted">综合分 '+Number(x.score).toFixed(2)+' · 5日 '+fmt(x.change5d)+' · 20日 '+fmt(x.change20d)+'</span><span class="muted">60日 '+fmt(x.change60d)+' · 上涨比例 '+Number(x.breadth).toFixed(1)+'%</span><span class="muted">行情覆盖 '+Number(x.quoteMatched)+'/'+Number(x.memberCount)+' · 官方成分重合 '+Number(validation.overlap||0)+'/'+Number(validation.localCount||0)+'</span></div>';
+   }).join("");
+   const cov=data.coverage;
+   status.textContent="行情日期："+data.tradeDate+" · 合格三级行业："+cov.rankedIndustries+" 个 · 官方成分核验通过："+cov.officialComponentValidated+" 个 · 全市场行情："+cov.quoteCount+"/"+cov.reportedTotal+" 只 · 更新时间："+new Date(data.generatedAt).toLocaleString("zh-CN");
+  }catch(e){
+   grid.innerHTML='<div class="metric"><b>暂时无法判断</b><span class="muted">'+escapeIndustryText(e.message||"行业景气度读取失败")+'</span></div>';
+   status.textContent="没有显示不完整或过期的行业排名。";
+  }
+ })().finally(()=>{industryStrengthPromise=null});
+ return industryStrengthPromise;
+}
 let institutionPromise=null;
 async function analyzeInstitution(code){
  code=String(code||$("institutionCode").value||currentCode).trim();
@@ -1220,7 +1255,7 @@ stockCanvas.addEventListener("wheel",e=>{
  if(!bars.length)return;
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();viewStart=Math.max(0,Math.min(bars.length-viewCount,viewStart+Math.sign(e.deltaX)*Math.max(1,Math.round(viewCount*.12))));drawChart()}
 },{passive:false});
-$("selectedSwIndustry").addEventListener("click",e=>{if(e.target.closest("#calcIndustryRs"))calculateIndustryRsRanking()});$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
+$("selectedSwIndustry").addEventListener("click",e=>{if(e.target.closest("#calcIndustryRs"))calculateIndustryRsRanking()});$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("refreshIndustryStrength").addEventListener("click",()=>loadIndustryStrength());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
 $("search").addEventListener("click",searchStocks);$("retryMarket").addEventListener("click",()=>loadMarket());$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 let resizeTimer=null;
@@ -1230,7 +1265,7 @@ window.addEventListener("resize",()=>{
   if(bars.length)drawChart();else drawEmpty();
   for(const id of ["hs300Chart","zz500Chart","shChart"]){const data=marketChartData[id];if(data)drawMarketChart($(id),data)}
  },180);
-});drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message);refreshQuotes();
+});drawEmpty();loadMarket().catch(e=>$("marketStatus").textContent=e.message);loadIndustryStrength();refreshQuotes();
 </script>
 </body>
 </html>
