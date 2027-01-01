@@ -98,13 +98,13 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 <section class="panel" id="leaderPanel">
 <strong>CAN SLIM · L 行业景气度与申万龙头</strong>
-<p class="notice">第一阶段：腾讯财经申万一级、二级板块强度。综合近5/20/60日涨幅、上涨家数占比，观察行业趋势与市场广度；行业当日领涨股单独标注，不等于中长期龙头。申万三级成分股归属与行业内前二排名仍在验证中。</p>
+<p class="notice">只分析申万二级与申万三级，不使用申万一级。二级用于三级行业成分不足5家时的回退排名；三级行业有至少5家成分股时，按行业内前2名判断。</p>
 <button id="refreshLeaderIndustry" type="button" style="width:100%">刷新行业景气度</button>
 <div class="grid" id="leaderIndustryGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">申万一级 / 二级</span><b>等待数据</b><span class="muted">点击刷新读取腾讯板块排行</span></div>
 </div>
-<p class="status" id="leaderIndustryStatus">尚未读取行业排行；不会用概念板块代替申万行业。</p>
-<p class="notice" id="leaderIndustryDetail">行业强度分为横向比较指标，不是财报景气度。后续接入申万三级成分股与扣非业绩/营收中位数，完成三级前二及不足5家按二级前三的规则。</p>
+<p class="status" id="leaderIndustryStatus">尚未读取申万二级、三级行业排行；不会用申万一级或概念板块代替。</p>
+<p class="notice" id="leaderIndustryDetail">行业强度分为横向比较指标，不是财报景气度。当前先展示申万二级行业强度；申万三级成分股映射和行业内前二排名完成验证后再启用，三级成分不足5家时回退到所属二级行业前三。</p>
 </section>
 <section class="panel">
 <strong>实时行情数据</strong>
@@ -871,17 +871,17 @@ async function analyzeFundamentals(code){
 }
 
 // L · Tencent Shenwan level-1 / level-2 sector strength. This is market breadth, not fundamental earnings growth.
-const leaderIndustryCacheKey="leader-industry-tencent-v1";
+const leaderIndustryCacheKey="leader-industry-tencent-v2";
 function sectorNumber(v){const n=Number(v);return Number.isFinite(n)?n:null}
 function parseTencentSectorRows(json,kind){
  const raw=json?.data?.rank_list;
- if(Number(json?.code)!==0||!Array.isArray(raw)||!raw.length)throw new Error("腾讯"+(kind==="hy"?"申万一级":"申万二级")+"板块排行结构异常");
+ if(Number(json?.code)!==0||!Array.isArray(raw)||!raw.length)throw new Error("腾讯申万二级板块排行结构异常");
  return raw.map(x=>{
   const m=String(x.code||"").match(/^pt01(\d{6})$/),parts=String(x.zgb||"").split("/");
   const lead=x.lzg||{},leadCode=String(lead.code||"").match(/(\d{6})/);
   if(!m||!x.name)return null;
   const members=sectorNumber(parts[1]),up=sectorNumber(parts[0]);
-  return {code:m[1],name:String(x.name),level:kind==="hy"?"申万一级":"申万二级",
+  return {code:m[1],name:String(x.name),level:"申万二级",
    pct5:sectorNumber(x.zdf_d5),pct20:sectorNumber(x.zdf_d20),pct60:sectorNumber(x.zdf_d60),
    breadth:members>0&&up!==null?up/members*100:null,upCount:up,memberCount:members,
    turnover:sectorNumber(x.turnover),turnoverRate:sectorNumber(x.hsl),volumeRatio:sectorNumber(x.lb),
@@ -917,32 +917,32 @@ function scoreSectorGroup(rows){
  }).sort((a,b)=>(b.strength??-1)-(a.strength??-1));
 }
 function escapeIndustryText(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function renderLeaderIndustry(level1,level2,fromCache=false){
- const groups=[{name:"申万一级 · 前5",rows:scoreSectorGroup(level1).slice(0,5)},{name:"申万二级 · 前5",rows:scoreSectorGroup(level2).slice(0,5)}];
+function renderLeaderIndustry(level2,fromCache=false){
+ const groups=[{name:"申万二级行业强度 · 前10",rows:scoreSectorGroup(level2).slice(0,10)}];
  $("leaderIndustryGrid").innerHTML=groups.map(g=>'<div class="metric" style="grid-column:1/-1"><b>'+g.name+'</b>'+g.rows.map((x,i)=>'<div style="border-top:1px solid #263b57;padding:9px 0"><div style="display:flex;justify-content:space-between;gap:8px"><strong>'+String(i+1)+'. '+escapeIndustryText(x.name)+'</strong><b>'+ (x.strength===null?"无法评分":x.strength.toFixed(0)+"/100")+'</b></div><div class="muted">近5日 '+(x.pct5===null?"--":x.pct5.toFixed(2)+"%")+' · 20日 '+(x.pct20===null?"--":x.pct20.toFixed(2)+"%")+' · 60日 '+(x.pct60===null?"--":x.pct60.toFixed(2)+"%")+'</div><div class="muted">上涨 '+(x.upCount??"--")+'/'+(x.memberCount??"--")+'（'+(x.breadth===null?"--":x.breadth.toFixed(1)+"%")+'） · 量比 '+(x.volumeRatio===null?"--":x.volumeRatio.toFixed(2))+'</div><div class="muted">当日领涨股：'+(x.leaderName?escapeIndustryText(x.leaderName)+"（"+escapeIndustryText(x.leaderCode)+"，"+(x.leaderPct===null?"--":x.leaderPct.toFixed(2)+"%")+"）":"暂无")+'</div></div>').join("")+'</div>').join("");
  const stamp=new Date().toLocaleString("zh-CN");
- $("leaderIndustryStatus").textContent=(fromCache?"实时接口暂不可用，显示本地缓存（可能滞后）":"腾讯财经行业排行读取成功")+" · "+stamp+" · 一级 "+level1.length+"个 / 二级 "+level2.length+"个。";
- $("leaderIndustryDetail").textContent="强度分：近5日10% + 近20日35% + 近60日35% + 上涨家数占比20%，各项按同级行业横向百分位换算；缺失字段不补造。数据源：腾讯财经公开板块排行。行业当日领涨股仅代表当日涨幅领先，不能替代申万三级行业内的中长期龙头排名。";
+ $("leaderIndustryStatus").textContent=(fromCache?"实时接口暂不可用，显示本地缓存（可能滞后）":"腾讯财经行业排行读取成功")+" · "+stamp+" · 申万二级 "+level2.length+"个。";
+ $("leaderIndustryDetail").textContent="强度分：近5日10% + 近20日35% + 近60日35% + 上涨家数占比20%，各项按同级行业横向百分位换算；缺失字段不补造。数据源：腾讯财经公开板块排行。行业当日领涨股仅代表当日涨幅领先，不能替代申万三级行业内的中长期龙头排名。三级成分映射尚未通过验证前，不输出三级龙头结论。";
 }
 let leaderIndustryPromise=null;
 async function loadLeaderIndustry(){
  if(leaderIndustryPromise)return leaderIndustryPromise;
  leaderIndustryPromise=(async()=>{
-  $("leaderIndustryStatus").textContent="正在读取腾讯财经申万一级、二级行业排行…";
-  $("leaderIndustryGrid").innerHTML='<div class="metric"><b>读取中…</b><span class="muted">正在获取两个层级的行业数据</span></div>';
+  $("leaderIndustryStatus").textContent="正在读取腾讯财经申万二级行业排行…";
+  $("leaderIndustryGrid").innerHTML='<div class="metric"><b>读取中…</b><span class="muted">正在获取申万二级行业数据</span></div>';
   try{
-   const [level1,level2]=await Promise.all([fetchTencentSectorRank("hy"),fetchTencentSectorRank("hy2")]);
-   if(level1.length<20||level2.length<50)throw new Error("行业列表覆盖不足（一级 "+level1.length+" / 二级 "+level2.length+"），为避免不完整排名，本次不更新");
-   saveLocalData(leaderIndustryCacheKey,[...level1,...level2]);
-   renderLeaderIndustry(level1,level2,false);
+   const level2=await fetchTencentSectorRank("hy2");
+   if(level2.length<50)throw new Error("申万二级行业列表覆盖不足（"+level2.length+"），为避免不完整排名，本次不更新");
+   saveLocalData(leaderIndustryCacheKey,level2);
+   renderLeaderIndustry(level2,false);
   }catch(e){
    const cached=readLocalData(leaderIndustryCacheKey,24*60*60*1000);
    if(cached&&cached.data.length){
-    const all=cached.data,level1=all.filter(x=>x.level==="申万一级"),level2=all.filter(x=>x.level==="申万二级");
-    if(level1.length>=20&&level2.length>=50)renderLeaderIndustry(level1,level2,true);
+    const level2=cached.data.filter(x=>x.level==="申万二级");
+    if(level2.length>=50)renderLeaderIndustry(level2,true);
     else $("leaderIndustryStatus").textContent="行业排行读取失败："+(e.message||"数据源异常")+"；缓存覆盖不足，未显示排名。";
    }else{
-    $("leaderIndustryGrid").innerHTML='<div class="metric"><b>无法判断</b><span class="muted">未取得完整的申万一级、二级排行</span></div>';
+    $("leaderIndustryGrid").innerHTML='<div class="metric"><b>无法判断</b><span class="muted">未取得完整的申万二级排行</span></div>';
     $("leaderIndustryStatus").textContent="行业排行读取失败："+(e.message||"网络异常")+"；没有可用缓存，本次不生成排名。";
    }
   }
