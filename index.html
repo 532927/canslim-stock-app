@@ -695,13 +695,23 @@ async function analyzeInstitution(code){
   try{
    let rows=[],latest="",previousRows=[],previous="";
    for(const date of quarterDates()){
-    const filter='(REPORT_DATE=\''+date+'\')(SECURITY_CODE="'+code+'")';
-    const url=endpoint+"?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber=1&pageSize=500&sortTypes=-1&sortColumns=REPORT_DATE&source=WEB&client=WEB";
-    const json=await getJson(url);
-    const found=json?.result?.data||json?.data?.data||[];
-    if(Array.isArray(found)&&found.length){
-     rows=found;latest=date;break;
-    }
+    // 按报告期读取，再在本地筛选股票代码，避免组合过滤导致漏数。
+    const filter="(REPORT_DATE='"+date+"')";
+    let page=1,matched=[],totalPages=1;
+    do{
+     const url=endpoint+"?reportName=RPT_MUTUAL_HOLD_DET&columns=ALL&filter="+encodeURIComponent(filter)+"&pageNumber="+page+"&pageSize=500&sortTypes=1&sortColumns=SECURITY_CODE&source=WEB&client=WEB";
+     const json=await getJson(url);
+     const result=json?.result||json?.data||{};
+     const found=result?.data||[];
+     if(!Array.isArray(found)||!found.length)break;
+     const codeOf=x=>String(x.SECURITY_CODE||x.SECUCODE||x.STOCK_CODE||x["股票代码"]||"").replace(/\D/g,"");
+     matched=found.filter(x=>codeOf(x)===code);
+     if(matched.length)break;
+     const count=Number(result.count||result.total||0);
+     totalPages=count>0?Math.min(40,Math.ceil(count/500)):page;
+     page++;
+    }while(page<=totalPages&&page<=40);
+    if(matched.length){rows=matched;latest=date;break;}
    }
    if(!rows.length)throw new Error("近三年已披露报告期均未返回该股票的基金持仓记录");
    const getNum=(x,keys)=>{for(const k of keys){const v=x[k];if(v!==undefined&&v!==null&&v!==""&&Number.isFinite(Number(v)))return Number(v)}return null};
