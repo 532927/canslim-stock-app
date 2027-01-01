@@ -8,6 +8,7 @@ Missing data remains unknown; this builder never infers a pass.
 import concurrent.futures
 import json
 import math
+import subprocess
 import time
 import urllib.parse
 import urllib.request
@@ -35,8 +36,10 @@ HEADERS = {
     "Referer": "https://emweb.securities.eastmoney.com/",
     "Accept": "application/json, text/plain, */*",
 }
-WORKERS = 6
-RETRIES = 3
+WORKERS = 4
+RETRIES = 2
+CHECKPOINT_EVERY = 50
+COMMIT_EVERY = 100
 
 
 def finite(value):
@@ -76,7 +79,7 @@ def fetch_report(secucode, report_name):
     for attempt in range(RETRIES):
         try:
             req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=30) as response:
+            with urllib.request.urlopen(req, timeout=20) as response:
                 if response.status != 200:
                     raise RuntimeError(f"HTTP {response.status}")
                 obj = json.loads(response.read().decode("utf-8-sig"))
@@ -92,7 +95,7 @@ def fetch_report(secucode, report_name):
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
             if attempt + 1 < RETRIES:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(0.8 * (attempt + 1))
     raise RuntimeError(last_error or "request failed")
 
 
@@ -160,18 +163,65 @@ def process_stock(item):
     return code, result
 
 
+def save_checkpoint(stocks, universe_count, state):
+    complete_count = sum(1 for x in stocks.values() if x.get("status") == "complete")
+    payload = {
+        "schemaVersion": 2,
+        "buildState": state,
+        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "source": BASE,
+        "method": "GitHub Actions direct HTTPS; four Eastmoney financial report tables; checkpointed; no browser CORS proxy",
+        "universeCount": universe_count,
+        "processedCount": len(stocks),
+        "completeCount": complete_count,
+        "partialOrUnknownCount": len(stocks) - complete_count,
+        "coveragePct": round(complete_count / universe_count * 100, 2) if universe_count else 0,
+        "requiredFields": REQUIRED,
+        "stocks": stocks,
+    }
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    temp = OUTPUT.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    temp.replace(OUTPUT)
+    return payload
+
+
+def commit_checkpoint():
+    subprocess.run(["git", "add", str(OUTPUT.relative_to(ROOT))], cwd=ROOT, check=True)
+    changed = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT)
+    if changed.returncode == 0:
+        return
+    subprocess.run(["git", "commit", "-m", "Checkpoint annual financial data build"], cwd=ROOT, check=True)
+    subprocess.run(["git", "push"], cwd=ROOT, check=True)
+
+
 def main():
     members = json.loads(MEMBERS.read_text(encoding="utf-8"))
-    stocks = members.get("stocks") or {}
-    if len(stocks) < 3000:
-        raise RuntimeError(f"SW universe mapping incomplete: {len(stocks)} stocks")
-    tasks = sorted(stocks.items())
+    universe = members.get("stocks") or {}
+    if len(universe) < 3000:
+        raise RuntimeError(f"SW universe mapping incomplete: {len(universe)} stocks")
+    tasks = sorted(universe.items())
+
+    # Resume only fully validated stock records. Partial/unknown records are retried.
     results = {}
+    if OUTPUT.exists():
+        try:
+            previous = json.loads(OUTPUT.read_text(encoding="utf-8"))
+            if previous.get("universeCount") == len(tasks) and isinstance(previous.get("stocks"), dict):
+                results = {
+                    code: value for code, value in previous["stocks"].items()
+                    if code in universe and value.get("status") == "complete"
+                }
+                print(f"Resuming from checkpoint: {len(results)} complete stocks retained")
+        except Exception as exc:
+            print(f"Ignoring unreadable checkpoint: {type(exc).__name__}: {exc}")
+
+    pending = [(code, meta) for code, meta in tasks if code not in results]
     failures = []
     done = 0
-    print(f"Building annual financial dataset for {len(tasks)} stocks with {WORKERS} workers")
+    print(f"Building annual financial dataset: universe={len(tasks)}, pending={len(pending)}, workers={WORKERS}")
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = {pool.submit(process_stock, item): item[0] for item in tasks}
+        futures = {pool.submit(process_stock, item): item[0] for item in pending}
         for future in concurrent.futures.as_completed(futures):
             code = futures[future]
             try:
@@ -183,37 +233,37 @@ def main():
                 results[code] = {"status": "unknown", "error": str(exc)[:300]}
                 failures.append({"code": code, "status": "unknown", "error": str(exc)[:300]})
             done += 1
-            if done % 100 == 0 or done == len(tasks):
+            if done % 25 == 0 or done == len(pending):
                 complete = sum(1 for x in results.values() if x.get("status") == "complete")
-                print(f"Progress {done}/{len(tasks)}; complete={complete}; unknown_or_partial={done-complete}")
+                print(f"Progress {len(results)}/{len(tasks)}; this_run={done}/{len(pending)}; complete={complete}; incomplete={len(results)-complete}")
 
-    complete_count = sum(1 for x in results.values() if x.get("status") == "complete")
-    payload = {
-        "schemaVersion": 1,
-        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "source": BASE,
-        "method": "GitHub Actions direct HTTPS; four Eastmoney financial report tables; no browser CORS proxy",
-        "universeCount": len(tasks),
-        "completeCount": complete_count,
-        "partialOrUnknownCount": len(tasks) - complete_count,
-        "coveragePct": round(complete_count / len(tasks) * 100, 2),
-        "requiredFields": REQUIRED,
-        "stocks": results,
-        "failureSamples": failures[:100],
-    }
-    temp = OUTPUT.with_suffix(".json.tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    temp.replace(OUTPUT)
+            if done and done % CHECKPOINT_EVERY == 0:
+                save_checkpoint(results, len(tasks), "in_progress")
+            if done and done % COMMIT_EVERY == 0:
+                save_checkpoint(results, len(tasks), "in_progress")
+                commit_checkpoint()
+                print(f"Durable checkpoint pushed at {len(results)}/{len(tasks)} stocks")
+
+    for code, _meta in tasks:
+        results.setdefault(code, {"status": "unknown", "error": "not processed"})
+    payload = save_checkpoint(results, len(tasks), "complete")
+    failures = [
+        {"code": code, "status": value.get("status"), "error": value.get("error", "")}
+        for code, value in results.items() if value.get("status") != "complete"
+    ]
     print(json.dumps({
+        "buildState": payload["buildState"],
         "generatedAt": payload["generatedAt"],
         "universeCount": payload["universeCount"],
+        "processedCount": payload["processedCount"],
         "completeCount": payload["completeCount"],
         "partialOrUnknownCount": payload["partialOrUnknownCount"],
         "coveragePct": payload["coveragePct"],
         "failureSamples": failures[:20],
         "outputBytes": OUTPUT.stat().st_size,
     }, ensure_ascii=False, indent=2))
-    if complete_count < 1:
+    commit_checkpoint()
+    if payload["completeCount"] < 1:
         raise SystemExit("No complete annual financial records generated")
 
 
