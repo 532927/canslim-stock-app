@@ -166,8 +166,52 @@ def probe_ths_industry():
             out.append({"code": code, "error": f"{type(exc).__name__}: {exc}"})
     return out
 
+
+def probe_frontend_api_assets(base_url, html, max_assets=12):
+    paths = re.findall(r'<script[^>]+src=[\'"]([^\'"]+)', html, flags=re.I)
+    results = []
+    for path in paths[:max_assets]:
+        if path.startswith("//"):
+            url = "https:" + path
+        elif path.startswith("/"):
+            url = base_url.rstrip("/") + path
+        elif path.startswith("http"):
+            url = path
+        else:
+            continue
+        try:
+            raw = get_bytes(url)
+            body = raw.decode("utf-8", errors="replace")
+            matches = re.findall(r'.{0,100}(?:kline|history|index|quote|api/|json|chart|releasedetail).{0,180}', body, flags=re.I)
+            results.append({"url": url, "bytes": len(raw), "matches": matches[:18]})
+        except Exception as exc:
+            results.append({"url": url, "error": f"{type(exc).__name__}: {exc}"})
+    return results
+
+def probe_ths_api_assets():
+    out = []
+    for code in ("881121", "881273", "881101"):
+        url = "https://q.10jqka.com.cn/thshy/detail/code/" + code + "/"
+        try:
+            raw = get_bytes(url)
+            html = raw.decode("gbk", errors="replace")
+            out.append({"code": code, "assets": probe_frontend_api_assets("https://q.10jqka.com.cn", html)})
+        except Exception as exc:
+            out.append({"code": code, "error": f"{type(exc).__name__}: {exc}"})
+    return out
+
+def probe_sw_frontend_assets():
+    url = "https://www.swsresearch.com/institute_sw/allIndex/releasedIndex/releasedetail?code=850111&name=种子"
+    try:
+        raw = get_bytes(url)
+        html = raw.decode("utf-8", errors="replace")
+        assets = probe_frontend_api_assets("https://www.swsresearch.com", html, max_assets=3)
+        return {"bytes": len(raw), "assets": assets}
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
 def main():
-    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "sw_official": [], "ths_industry": [], "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "sw_official": [], "ths_industry": [], "ths_api_assets": [], "sw_frontend_assets": None, "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
@@ -188,7 +232,7 @@ def main():
         result["errors"].append(f"eastmoney_sw3: {type(exc).__name__}: {exc}")
     result["legulegu"] = probe_legulegu()
     result["sw_official"] = probe_sw_official()
-    result["ths_industry"] = probe_ths_industry()
+    result["ths_industry"] = probe_ths_industry()\n    result["ths_api_assets"] = probe_ths_api_assets()\n    result["sw_frontend_assets"] = probe_sw_frontend_assets()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
