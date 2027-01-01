@@ -1,0 +1,29 @@
+name: Test Tencent RS universe builder
+
+on:
+  push:
+    paths:
+      - "scripts/build_rs_universe.py"
+      - ".github/workflows/test-rs-builder.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test 20 Tencent A-share histories without publishing data
+        run: python scripts/build_rs_universe.py --limit 20 --workers 3 --output /tmp/rs-universe-test.json
+      - name: Validate output structure
+        run: |
+          python - <<'PY'
+          import json
+          p=json.load(open('/tmp/rs-universe-test.json', encoding='utf-8'))
+          assert p['sampleCount'] > 0
+          assert all(1 <= x['rating'] <= 99 for x in p['rows'])
+          print('OK:', p['asOf'], p['sampleCount'], 'samples')
+          PY
