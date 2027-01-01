@@ -117,6 +117,12 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="info"><span>沪深300（000300）</span><span id="hs300Info">正在加载…</span></div>
 <div class="chart-tools"><span class="zoom-label" id="zz500ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('zz500Chart',-30)" aria-label="放大中证500">＋</button><button onclick="zoomMarket('zz500Chart',30)" aria-label="缩小中证500">－</button><button onclick="zoomMarket('zz500Chart',1000)" aria-label="显示全部中证500" style="font-size:13px">全部</button><button onclick="marketLatest('zz500Chart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="zz500Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
 <div class="info"><span>中证500（000905）</span><span id="zz500Info">正在加载…</span></div><div class="chart-tools"><span class="zoom-label" id="shChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('shChart',-30)" aria-label="放大上证指数">＋</button><button onclick="zoomMarket('shChart',30)" aria-label="缩小上证指数">－</button><button onclick="zoomMarket('shChart',1000)" aria-label="显示全部上证指数" style="font-size:13px">全部</button><button onclick="marketLatest('shChart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="shChart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div><div class="info"><span>上证指数（000001）</span><span id="shInfo">正在加载…</span></div>
+<div class="grid" id="marketDaySignals" style="margin-top:12px">
+ <div class="metric"><span class="muted">沪深300 · 追加日 / 派发日</span><b id="hs300DaySignals">等待日K</b><span class="muted" id="hs300DayDetail">市场行为统计</span></div>
+ <div class="metric"><span class="muted">中证500 · 追加日 / 派发日</span><b id="zz500DaySignals">等待日K</b><span class="muted" id="zz500DayDetail">市场行为统计</span></div>
+ <div class="metric"><span class="muted">上证指数 · 追加日 / 派发日</span><b id="shDaySignals">等待日K</b><span class="muted" id="shDayDetail">市场行为统计</span></div>
+</div>
+<p class="notice">大盘追加日 / 派发日：按近21个交易日统计。追加日＝下跌、成交量≥此前5日均量150%、盘中较前收盘下探≥3%、收盘跌幅不足1%；派发日＝上涨、成交量≥此前5日均量150%、盘中较前收盘冲高≥3%、收盘涨幅不足1%。日K数据独立统计，切换周K时仍保留日线结果。</p>
 <p class="status" id="marketStatus">正在获取指数历史行情…</p><button id="retryMarket" type="button" style="width:100%;margin-top:8px">重新加载大盘数据</button>
 </section>
 <section class="panel">
@@ -422,9 +428,19 @@ async function loadMarketIndex(code,canvasId,infoId,name){
  const symbol="sh"+code,periodKey=marketPeriod==="day"?"day":"week",count=marketPeriod==="day"?600:260,key="market-"+code+"-"+periodKey;let rows,fromCache=false;
  try{rows=await fetchTencentKline(symbol,periodKey,count);saveLocalData(key,rows)}
  catch(e){const cached=readLocalData(key);if(!cached)throw e;rows=cached.data;fromCache=true}
- const data=rows.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
+ const data=rows.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
  if(data.length<20)throw new Error(name+"历史数据不足");
  if(marketPeriod==="day")marketDailyData[canvasId]=data;
+ else{
+  try{
+   const dailyRows=await fetchTencentKline(symbol,"day",600);
+   const daily=dailyRows.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5]}}).filter(x=>[x.open,x.close,x.high,x.low,x.volume].every(Number.isFinite)&&x.low>0&&x.volume>0);
+   if(daily.length>=6){marketDailyData[canvasId]=daily;saveLocalData("market-"+code+"-day",dailyRows)}
+  }catch(e){
+   const dailyCache=readLocalData("market-"+code+"-day");
+   if(dailyCache)marketDailyData[canvasId]=dailyCache.data.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5]}}).filter(x=>[x.open,x.close,x.high,x.low,x.volume].every(Number.isFinite)&&x.low>0&&x.volume>0);
+  }
+ }
  marketViewStart[canvasId]=Math.max(0,data.length-(marketZoom[canvasId]||100));
  drawMarketChart($(canvasId),data);
  $(infoId).textContent=(fromCache?"本地缓存（非最新）":"腾讯财经")+" · "+(marketPeriod==="day"?"日线":"周线")+" · 截至 "+data[data.length-1].date+" · "+data.length+"根";
@@ -488,6 +504,29 @@ function calcMarketSignal(data){
  const above=closes[last]>ma,rising=prior!==null&&ma>prior;
  return {ready:true,close:closes[last],ma20:ma,above,rising,bullish:above&&rising};
 }
+function calcIndexDaySignals(data){
+ const rows=(data||[]).filter(x=>[x.close,x.high,x.low,x.volume].every(Number.isFinite)&&x.close>0&&x.volume>0);
+ const adds=[],dists=[],from=Math.max(5,rows.length-21);
+ for(let i=from;i<rows.length;i++){
+  const x=rows[i],prev=rows[i-1];if(!prev||prev.close<=0)continue;
+  const avg=rows.slice(i-5,i).reduce((sum,v)=>sum+v.volume,0)/5;if(!(avg>0))continue;
+  const vr=x.volume/avg,closeRet=x.close/prev.close-1,lowRet=x.low/prev.close-1,highRet=x.high/prev.close-1;
+  if(vr>=1.5&&closeRet<0&&lowRet<=-.03&&closeRet>-.01)adds.push({date:x.date,vr});
+  if(vr>=1.5&&closeRet>0&&highRet>=.03&&closeRet<.01)dists.push({date:x.date,vr});
+ }
+ return {adds,dists};
+}
+function renderMarketDaySignals(){
+ const configs=[["hs300Chart","hs300DaySignals","hs300DayDetail"],["zz500Chart","zz500DaySignals","zz500DayDetail"],["shChart","shDaySignals","shDayDetail"]];
+ for(const [key,countId,detailId] of configs){
+  const data=marketDailyData[key];
+  if(!data||data.length<6){$(countId).textContent="无法判断";$(detailId).textContent="日K或成交量数据不足";continue}
+  const {adds,dists}=calcIndexDaySignals(data);
+  $(countId).textContent=adds.length+" 追加 / "+dists.length+" 派发";
+  const fmt=a=>a.length?a.map(x=>x.date+"（"+(x.vr*100).toFixed(0)+"%量）").join("、"):"无";
+  $(detailId).textContent="追加："+fmt(adds)+"；派发："+fmt(dists);
+ }
+}
 function renderMarketSignals(){
  const defs=[["hs300Chart","沪深300"],["zz500Chart","中证500"]];
  const signals=defs.map(([id,name])=>({name,...calcMarketSignal(marketDailyData[id]||marketChartData[id])}));
@@ -523,7 +562,7 @@ async function loadMarket(force=false){
   }));
   const errors=results.filter(x=>x.status==="rejected").map(x=>x.reason.message);
   $("marketStatus").textContent=errors.length?"大盘数据未完整加载："+errors.join("；")+"。可点击重试。":"三个指数"+(marketPeriod==="day"?"日线":"周线")+"行情加载成功。";
-  renderMarketSignals();
+  renderMarketSignals();renderMarketDaySignals();
  })().finally(()=>{marketLoadPromise=null});
  return marketLoadPromise;
 }
