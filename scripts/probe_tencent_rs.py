@@ -5,7 +5,7 @@ import re
 import ssl
 import certifi
 import urllib.parse
-import urllib.request
+import urllib.request\nimport urllib.error
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 HEADERS = {"User-Agent": UA, "Referer": "https://gu.qq.com/"}
@@ -210,8 +210,45 @@ def probe_sw_frontend_assets():
     except Exception as exc:
         return {"error": f"{type(exc).__name__}: {exc}"}
 
+
+def sw_api_json(path, params):
+    url = "https://www.swsresearch.com/institute-sw/api/" + path + "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://www.swsresearch.com/"})
+    context = ssl._create_unverified_context()
+    with urllib.request.urlopen(req, timeout=30, context=context) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace")), url
+
+def probe_sw_direct_api():
+    out = []
+    for code in ("850111", "850113", "850122", "850142", "801016"):
+        item = {"code": code}
+        try:
+            hist, hist_url = sw_api_json("index_publish/trend/", {"swindexcode": code, "period": "DAY"})
+            data = hist.get("data") or []
+            item["history_url"] = hist_url
+            item["history_rows"] = len(data) if isinstance(data, list) else None
+            if isinstance(data, list) and data:
+                item["history_first"] = data[0]
+                item["history_last"] = data[-1]
+            else:
+                item["history_payload"] = str(hist)[:500]
+        except Exception as exc:
+            item["history_error"] = f"{type(exc).__name__}: {exc}"
+        try:
+            comp, comp_url = sw_api_json("index_publish/details/component_stocks/", {"swindexcode": code, "page": "1", "page_size": "10000"})
+            node = comp.get("data") or {}
+            rows = node.get("results") or []
+            item["component_url"] = comp_url
+            item["component_total"] = node.get("count")
+            item["component_rows"] = len(rows)
+            item["component_sample"] = rows[:2]
+        except Exception as exc:
+            item["component_error"] = f"{type(exc).__name__}: {exc}"
+        out.append(item)
+    return out
+
 def main():
-    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "sw_official": [], "ths_industry": [], "ths_api_assets": [], "sw_frontend_assets": None, "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "sw_official": [], "ths_industry": [], "ths_api_assets": [], "sw_frontend_assets": None, "sw_direct_api": [], "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
