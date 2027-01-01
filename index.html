@@ -32,6 +32,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <section class="panel">
 <strong>个股 K 线</strong>
 <div class="search"><input id="code" type="search" maxlength="30" autocomplete="off" placeholder="输入企业名称或股票代码，如 贵州茅台 / 600519"><button id="search">搜索</button></div><div id="searchResults" class="search-results"></div>
+<div id="stockQuotePanel" class="grid" style="margin-top:10px"><div class="metric"><span class="muted">个股实时价格</span><b>等待行情</b><span class="muted">搜索股票后显示涨跌额与涨跌幅</span></div></div>
 <div class="tabs"><button class="active" data-period="day">日K</button><button data-period="week">周K</button></div>
 <div class="chart-tools"><span class="zoom-label" id="zoomLabel">显示最近60根</span><div class="zoom-group"><button id="zoomIn" aria-label="放大K线">＋</button><button id="zoomOut" aria-label="缩小K线">－</button><button id="chartLatest" style="font-size:12px;min-width:72px">回到最新</button></div></div>
 <div class="chart-wrap"><canvas id="kchart"></canvas><div class="legend">
@@ -99,7 +100,6 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="metric"><span class="muted">上证指数</span><b>--</b><span class="muted">等待行情</span></div>
 <div class="metric"><span class="muted">沪深300</span><b>--</b><span class="muted">等待行情</span></div>
 <div class="metric"><span class="muted">中证500</span><b>--</b><span class="muted">等待行情</span></div>
-<div class="metric"><span class="muted">当前个股</span><b>--</b><span class="muted">搜索股票后显示</span></div>
 </div>
 <p class="status" id="quoteStatus">选择数据源后获取行情；数据可能存在延迟。</p>
 </section>
@@ -806,8 +806,9 @@ function quoteCard(q,label){
 }
 function renderQuoteSnapshot(data,source,savedAt){
  const labels=indexQuoteDefs.map(x=>{const q=data[x.code];return q?quoteCard(q,x.name):'<div class="metric"><span class="muted">'+x.name+'</span><b>--</b><span class="muted">该数据源未返回</span></div>'});
- if(currentCode){const q=data[currentCode];labels.push(q?quoteCard(q,(currentName||q.name||currentCode)+" · "+currentCode):'<div class="metric"><span class="muted">当前个股 '+currentCode+'</span><b>--</b><span class="muted">该数据源未返回</span></div>')}else labels.push('<div class="metric"><span class="muted">当前个股</span><b>--</b><span class="muted">搜索股票后显示</span></div>');
  $("quoteGrid").innerHTML=labels.join("");
+ const stockQuote=data[currentCode];
+ $("stockQuotePanel").innerHTML=currentCode?(stockQuote?quoteCard(stockQuote,(currentName||stockQuote.name||currentCode)+" · "+currentCode):'<div class="metric"><span class="muted">'+(currentName||currentCode)+' · '+currentCode+'</span><b>--</b><span class="muted">该数据源未返回个股报价</span></div>'):'<div class="metric"><span class="muted">个股实时价格</span><b>等待行情</b><span class="muted">搜索股票后显示涨跌额与涨跌幅</span></div>';
  $("quoteStatus").textContent="数据源："+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+" · 获取时间："+new Date(savedAt).toLocaleString()+" · 具体行情时效以数据源为准。";
 }
 let quoteRefreshPromise=null;
