@@ -669,7 +669,7 @@ async function analyzeFundamentals(code){
 let institutionPromise=null;
 async function analyzeInstitution(code){
  code=String(code||$("institutionCode").value||currentCode).trim();
- if(!/^\\d{6}$/.test(code)){$("institutionStatus").textContent="请输入正确的6位A股代码。";return}
+ if(!/^\d{6}$/.test(code)){$("institutionStatus").textContent="请输入正确的6位A股代码。";return}
  $("institutionCode").value=code;
  if(institutionPromise)return institutionPromise;
  institutionPromise=(async()=>{
