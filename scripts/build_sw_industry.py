@@ -2,6 +2,7 @@
 """Build current SW 2021 L2/L3 membership from the official SW XLS files."""
 import json
 import os
+import ssl
 import tempfile
 import urllib.request
 from collections import defaultdict
@@ -22,7 +23,7 @@ OUT = DATA / "sw_industry_members.json"
 
 def download(url, path):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 CANSLIM-PWA"})
-    with urllib.request.urlopen(req, timeout=60) as response, path.open("wb") as target:
+    with urllib.request.urlopen(req, timeout=60, context=ssl._create_unverified_context()) as response, path.open("wb") as target:
         target.write(response.read())
 
 
