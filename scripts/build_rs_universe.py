@@ -22,7 +22,7 @@ HEADERS = {"User-Agent": UA, "Referer": "https://gu.qq.com/"}
 PAGE_SIZE = 200
 _tls = threading.local()
 
-def get_bytes(url, timeout=25):
+def get_bytes(url, timeout=12):
     req = urllib.request.Request(url, headers=HEADERS)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
@@ -78,9 +78,9 @@ def fetch_kline(stock, count=260):
     })
     url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?" + params
     last_error = None
-    for attempt in range(4):
+    for attempt in range(3):
         try:
-            raw = get_bytes(url, timeout=30).decode("utf-8", errors="replace")
+            raw = get_bytes(url, timeout=12).decode("utf-8", errors="replace")
             body = raw[raw.find("=") + 1:] if "=" in raw else raw
             obj = json.loads(body)
             node = (obj.get("data") or {}).get(symbol) or {}
@@ -112,7 +112,7 @@ def fetch_kline(stock, count=260):
                     "weighted": round(weighted, 8), "bars": len(parsed)}
         except Exception as exc:
             last_error = exc
-            time.sleep((0.8 * (2 ** attempt)) + random.random() * 0.25)
+            time.sleep((0.4 * (2 ** attempt)) + random.random() * 0.2)
     return {"error": str(last_error), "symbol": symbol}
 
 def percentile_ratings(rows):
@@ -139,12 +139,17 @@ def main():
     args = ap.parse_args()
 
     universe, source_total = get_universe()
-    if args.limit > 0:
-        universe = universe[:args.limit]
+    if args.limit > 0 and len(universe) > args.limit:
+        # Deterministic spread across the complete Tencent list, not only high-price rows.
+        if args.limit == 1:
+            universe = [universe[0]]
+        else:
+            indexes = [round(i * (len(universe) - 1) / (args.limit - 1)) for i in range(args.limit)]
+            universe = [universe[i] for i in indexes]
     print(f"腾讯股票列表总数={source_total}；剔除ST/非普通A股后候选={len(universe)}；本次请求={len(universe)}", flush=True)
 
     results, failures = [], []
-    # Conservative parallelism; retry with exponential backoff on transient errors.
+    # Bounded parallelism avoids overwhelming Tencent and keeps diagnostics responsive.
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 4))) as pool:
         futures = {pool.submit(fetch_kline, item): item for item in universe}
         for done, future in enumerate(concurrent.futures.as_completed(futures), 1):
