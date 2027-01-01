@@ -881,7 +881,7 @@ stockCanvas.addEventListener("pointermove",e=>{
  if(!chartDrag||chartDrag.pointerId!==e.pointerId)return;
  const delta=e.clientX-chartDrag.x,step=chartDrag.width/chartDrag.count;
  viewStart=Math.max(0,Math.min(bars.length-viewCount,Math.round(chartDrag.start-delta/step)));
- drawChart();
+ scheduleStockDraw();
 });
 function finishStockDrag(e){
  if(!chartDrag)return;
