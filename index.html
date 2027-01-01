@@ -415,7 +415,7 @@ async function fetchTencentKline(symbol,periodType,count){
  klineInflight.set(key,task);return task;
 }
 
-async async function loadMarketIndex(code,canvasId,infoId,name,periodKey){
+async function loadMarketIndex(code,canvasId,infoId,name,periodKey){
  const symbol="sh"+code,count=periodKey==="day"?600:260,key="market-"+code+"-"+periodKey;let rows,fromCache=false;
  try{rows=await fetchTencentKline(symbol,periodKey,count);saveLocalData(key,rows)}
  catch(e){const cached=readLocalData(key);if(!cached)throw e;rows=cached.data;fromCache=true}
