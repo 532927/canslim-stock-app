@@ -84,8 +84,57 @@ def probe_legulegu():
             out.append({"url": url, "error": f"{type(exc).__name__}: {exc}"})
     return out
 
+
+def eastmoney_json(url, params):
+    query = urllib.parse.urlencode(params)
+    req = urllib.request.Request(url + "?" + query, headers={
+        "User-Agent": UA, "Referer": "https://quote.eastmoney.com/"
+    })
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+def probe_eastmoney_sw3():
+    base = "https://push2.eastmoney.com/api/qt/clist/get"
+    common = {"pn": 1, "po": 1, "np": 1, "ut": "bd1d9ddb04089700cf9c27f6f7426281",
+              "fltt": 2, "invt": 2, "fid": "f3"}
+    data = eastmoney_json(base, {**common, "fs": "m:90+t:4+f:!50",
+                                 "fields": "f12,f14,f2,f3", "pz": 2000})
+    node = data.get("data") or {}
+    diff = node.get("diff") or []
+    if isinstance(diff, dict):
+        diff = list(diff.values())
+    boards = [{"code": str(x.get("f12","")), "name": x.get("f14",""),
+               "change_pct": x.get("f3")} for x in diff]
+    samples = []
+    for board in boards[:3]:
+        try:
+            cons = eastmoney_json(base, {**common, "fs": "b:" + board["code"],
+                                         "fields": "f12,f14", "pz": 5000})
+            cn = cons.get("data") or {}
+            members = cn.get("diff") or []
+            if isinstance(members, dict):
+                members = list(members.values())
+            sample_members = [{"code": str(x.get("f12","")), "name": x.get("f14","")}
+                              for x in members[:5]]
+            kp = {"secid": "90." + board["code"], "klt": 101, "fqt": 1,
+                  "fields1": "f1,f2,f3", "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+                  "beg": "20261001", "end": "20270101", "lmt": 100,
+                  "ut": common["ut"]}
+            kl = eastmoney_json("https://push2his.eastmoney.com/api/qt/stock/kline/get", kp)
+            kn = kl.get("data") or {}
+            rows = kn.get("klines") or []
+            samples.append({"board": board, "member_total": (cn.get("total") if isinstance(cn,dict) else None),
+                            "member_rows": len(members), "member_sample": sample_members,
+                            "kline_code": kn.get("code"), "kline_rows": len(rows),
+                            "kline_first": rows[0] if rows else None,
+                            "kline_last": rows[-1] if rows else None})
+        except Exception as exc:
+            samples.append({"board": board, "error": f"{type(exc).__name__}: {exc}"})
+    return {"total": node.get("total"), "returned": len(boards), "boards_sample": boards[:12],
+            "boards_last": boards[-3:], "samples": samples}
+
 def main():
-    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "eastmoney_sw3": None, "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
@@ -100,7 +149,7 @@ def main():
     except Exception as exc:
         result["errors"].append(f"kline: {type(exc).__name__}: {exc}")
     result["sw_industry_indexes"] = probe_industry_indexes()
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    try:\n        result["eastmoney_sw3"] = probe_eastmoney_sw3()\n    except Exception as exc:\n        result["errors"].append(f"eastmoney_sw3: {type(exc).__name__}: {exc}")\n    result["legulegu"] = probe_legulegu()\n    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
     main()
