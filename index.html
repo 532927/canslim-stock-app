@@ -944,7 +944,7 @@ function calcTwelveMonthWeightedRs(rows){
 async function calculateIndustryRsRanking(){
  if(industryRsPromise)return industryRsPromise;
  const targetCode=String(currentCode||"");
- if(!/^\\d{6}$/.test(targetCode)){$("industryRsResult").textContent="请先搜索并选择一只股票。";return}
+ if(!/^\d{6}$/.test(targetCode)){$("industryRsResult").textContent="请先搜索并选择一只股票。";return}
  industryRsPromise=(async()=>{
   const result=$("industryRsResult"),button=$("calcIndustryRs");if(button)button.disabled=true;
   try{
@@ -954,7 +954,11 @@ async function calculateIndustryRsRanking(){
    if(!group)throw new Error("没有找到当前股票对应的三级行业成分表。");
    const useFallback=Number(group.count??group.codes?.length??0)<5;
    const peers=useFallback?(map.industries||[]).filter(x=>x.l2===selected.l2).flatMap(x=>Array.isArray(x.codes)?x.codes:[]):(Array.isArray(group.codes)?group.codes:[]);
-   const codes=[...new Set(peers.map(String).filter(x=>/^\\d{6}\\.(SH|SZ|BJ)$/.test(x)))];
+   const rawCodes=[...new Set(peers.map(String))],codes=rawCodes.filter(x=>/^\d{6}\.(SH|SZ|BJ)$/.test(x));
+   if(!codes.length)throw new Error("行业成分列表为空，无法计算排名。");
+   if(codes.length!==rawCodes.length)throw new Error("行业成分名单含无法识别的代码，不能确认完整覆盖。");
+   const expectedMembers=useFallback?(map.industries||[]).filter(x=>x.l2===selected.l2).reduce((n,x)=>n+Number(x.count??x.codes?.length??0),0):Number(group.count??group.codes.length);
+   if(expectedMembers!==codes.length)throw new Error("行业成分数量校验不一致（名单 "+codes.length+" / 官方计数 "+expectedMembers+"），不生成排名。");
    if(!codes.length)throw new Error("行业成分列表为空，无法计算排名。");
    const topN=useFallback?3:2,scored=[],failed=[];
    result.textContent="准备计算："+(useFallback?selected.l2+"（二级行业前三回退）":selected.l3+"（三级行业前二）")+"，共 "+codes.length+" 家成分股。首次计算需要逐只读取历史K线，请保持页面打开。";
