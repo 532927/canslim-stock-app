@@ -62,7 +62,8 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 </section>
 <section class="panel">
 <strong>大盘趋势 · 沪深300 / 中证500 / 上证指数</strong>
-<p class="notice">日K · EMA20 / EMA50 / EMA200 · 指数点数及涨跌数据见上方行情卡片</p>
+<p class="notice">可切换日线与周线；两种周期均支持EMA20/50/200、BOLL、缩放和左右拖动。</p>
+<div class="tabs" id="marketPeriodTabs"><button class="active" data-market-period="day">日线</button><button data-market-period="week">周线</button></div>
 <div class="chart-tools"><span class="zoom-label" id="hs300ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('hs300Chart',-30)" aria-label="放大沪深300">＋</button><button onclick="zoomMarket('hs300Chart',30)" aria-label="缩小沪深300">－</button><button onclick="zoomMarket('hs300Chart',1000)" aria-label="显示全部沪深300" style="font-size:13px">全部</button><button onclick="marketLatest('hs300Chart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:10px"><canvas id="hs300Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
 <div class="info"><span>沪深300（000300）</span><span id="hs300Info">正在加载…</span></div>
 <div class="chart-tools"><span class="zoom-label" id="zz500ChartZoomLabel">显示最近100根</span><div class="zoom-group"><button onclick="zoomMarket('zz500Chart',-30)" aria-label="放大中证500">＋</button><button onclick="zoomMarket('zz500Chart',30)" aria-label="缩小中证500">－</button><button onclick="zoomMarket('zz500Chart',1000)" aria-label="显示全部中证500" style="font-size:13px">全部</button><button onclick="marketLatest('zz500Chart')" style="font-size:12px">最新</button></div></div><div class="chart-wrap" style="margin-top:14px"><canvas id="zz500Chart" class="market-canvas" style="height:280px"></canvas><div class="legend"><span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#ff6b6b">BOLL上轨</span><span style="--c:#f4f4f5">BOLL中轨</span><span style="--c:#7cdb9a">BOLL下轨</span></div></div>
@@ -274,14 +275,15 @@ async function fetchTencentKline(symbol,periodType,count){
 }
 
 async function loadMarketIndex(code,canvasId,infoId,name){
- const symbol="sh"+code,key="market-"+code;let rows,fromCache=false;
- try{rows=await fetchTencentKline(symbol,"day",260);saveLocalData(key,rows)}
+ const symbol="sh"+code,periodKey=marketPeriod==="day"?"day":"week",count=marketPeriod==="day"?600:260,key="market-"+code+"-"+periodKey;let rows,fromCache=false;
+ try{rows=await fetchTencentKline(symbol,periodKey,count);saveLocalData(key,rows)}
  catch(e){const cached=readLocalData(key);if(!cached)throw e;rows=cached.data;fromCache=true}
  const data=rows.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
  if(data.length<20)throw new Error(name+"历史数据不足");
+ if(marketPeriod==="day")marketDailyData[canvasId]=data;
  marketViewStart[canvasId]=Math.max(0,data.length-(marketZoom[canvasId]||100));
  drawMarketChart($(canvasId),data);
- $(infoId).textContent=(fromCache?"本地缓存（非最新）":"腾讯财经")+" · 截至 "+data[data.length-1].date+" · "+data.length+"根";
+ $(infoId).textContent=(fromCache?"本地缓存（非最新）":"腾讯财经")+" · "+(marketPeriod==="day"?"日线":"周线")+" · 截至 "+data[data.length-1].date+" · "+data.length+"根";
 }
 const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100},marketViewStart={hs300Chart:0,zz500Chart:0,shChart:0},marketDrags={};
 function marketMaxStart(id){const d=marketChartData[id]||[];return Math.max(0,d.length-(marketZoom[id]||100))}
@@ -343,7 +345,7 @@ function calcMarketSignal(data){
 }
 function renderMarketSignals(){
  const defs=[["hs300Chart","沪深300"],["zz500Chart","中证500"]];
- const signals=defs.map(([id,name])=>({name,...calcMarketSignal(marketChartData[id])}));
+ const signals=defs.map(([id,name])=>({name,...calcMarketSignal(marketDailyData[id]||marketChartData[id])}));
  $("marketSignalGrid").innerHTML=signals.map(x=>{
   if(!x.ready)return '<div class="metric"><span class="muted">'+x.name+' · M</span><b>数据不足</b><span class="muted">等待有效日K</span></div>';
   const color=x.bullish?"#35c99a":(x.above||x.rising)?"#f0c36b":"#f07878";
@@ -354,19 +356,28 @@ function renderMarketSignals(){
  $("marketSignalSummary").textContent=ready.length<2?"市场趋势数据尚不完整，暂不生成M结论。":strong===2?"M：两个主要指数均在20日均线上方，且MA20向上，市场环境偏强。":strong===1?"M：沪深300与中证500走势出现分化，市场环境中性，精选个股并控制风险。":"M：两个主要指数均未同时满足价格站上MA20且MA20向上，市场环境偏弱。";
 }
 enableMarketPan();
-let marketLoadPromise=null;
-async function loadMarket(){
+let marketLoadPromise=null,marketPeriod="day";
+const marketDailyData={};
+document.querySelectorAll("[data-market-period]").forEach(b=>b.addEventListener("click",()=>{
+ if(marketPeriod===b.dataset.marketPeriod)return;
+ marketPeriod=b.dataset.marketPeriod;
+ document.querySelectorAll("[data-market-period]").forEach(x=>x.classList.toggle("active",x===b));
+ marketZoom.hs300Chart=marketZoom.zz500Chart=marketZoom.shChart=marketPeriod==="day"?100:60;
+ marketViewStart.hs300Chart=marketViewStart.zz500Chart=marketViewStart.shChart=0;
+ loadMarket(true);
+}));
+async function loadMarket(force=false){
  if(marketLoadPromise)return marketLoadPromise;
  marketLoadPromise=(async()=>{
   const tasks=[["000300","hs300Chart","hs300Info","沪深300"],["000905","zz500Chart","zz500Info","中证500"],["000001","shChart","shInfo","上证指数"]];
-  $("marketStatus").textContent="正在连接行情数据…";
+  $("marketStatus").textContent="正在连接"+(marketPeriod==="day"?"日线":"周线")+"行情数据…";
   tasks.forEach(t=>$(t[2]).textContent="正在加载…");
   const results=await Promise.allSettled(tasks.map(async t=>{
    try{await loadMarketIndex(...t)}
    catch(e){$(t[2]).textContent="加载失败："+(e.message||"网络异常");throw new Error(t[3]+"："+(e.message||"网络异常"))}
   }));
   const errors=results.filter(x=>x.status==="rejected").map(x=>x.reason.message);
-  $("marketStatus").textContent=errors.length?"大盘数据未完整加载："+errors.join("；")+"。可点击重试。":"三个指数历史行情加载成功。";
+  $("marketStatus").textContent=errors.length?"大盘数据未完整加载："+errors.join("；")+"。可点击重试。":"三个指数"+(marketPeriod==="day"?"日线":"周线")+"行情加载成功。";
   renderMarketSignals();
  })().finally(()=>{marketLoadPromise=null});
  return marketLoadPromise;
