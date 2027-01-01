@@ -71,12 +71,12 @@ def main():
         download(FILES["stocks"], stock_file)
 
         h, rows = sheet_rows(code_file)
-        ci, c1, c2, c3 = (col(h, x) for x in ("行业代码", "一级行业名称", "二级行业名称", "三级行业名称"))
+        ci, cidx, c1, c2, c3 = (col(h, x) for x in ("行业代码", "指数代码", "一级行业名称", "二级行业名称", "三级行业名称"))
         code_map = {}
         for row in rows:
             code = clean(row[ci])
             if code:
-                code_map[code] = (clean(row[c1]), clean(row[c2]), clean(row[c3]))
+                code_map[code] = (clean(row[cidx]), clean(row[c1]), clean(row[c2]), clean(row[c3]))
 
         h, rows = sheet_rows(stock_file)
         si, di, ii = (col(h, x) for x in ("股票代码", "计入日期", "行业代码"))
@@ -96,11 +96,11 @@ def main():
         industries = defaultdict(set)
         stocks = {}
         for code, (_, industry_code) in latest.items():
-            _, l2, l3 = code_map[industry_code]
+            sw_index_code, _, l2, l3 = code_map[industry_code]
             symbol = ticker(code)
-            if not symbol or not l2 or not l3:
+            if not symbol or not sw_index_code or not l2 or not l3:
                 continue
-            industries[(industry_code, l2, l3)].add(symbol)
+            industries[(sw_index_code, l2, l3)].add(symbol)
             stocks[symbol] = {"l2": l2, "l3": l3}
 
         groups = [
