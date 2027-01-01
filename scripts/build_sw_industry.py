@@ -100,12 +100,12 @@ def main():
             symbol = ticker(code)
             if not symbol or not l2 or not l3:
                 continue
-            industries[(l2, l3)].add(symbol)
+            industries[(industry_code, l2, l3)].add(symbol)
             stocks[symbol] = {"l2": l2, "l3": l3}
 
         groups = [
-            {"l2": l2, "l3": l3, "codes": sorted(codes), "count": len(codes)}
-            for (l2, l3), codes in sorted(industries.items())
+            {"swCode": sw_code, "l2": l2, "l3": l3, "codes": sorted(codes), "count": len(codes)}
+            for (sw_code, l2, l3), codes in sorted(industries.items())
         ]
         if len(groups) < 150 or len(stocks) < 3000:
             raise RuntimeError(f"Coverage check failed: {len(groups)} L3 groups / {len(stocks)} stocks")
