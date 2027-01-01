@@ -179,6 +179,7 @@ async function loadKline(){
   $("dataInfo").textContent="前复权 · 对数刻度 · 截至 "+bars[bars.length-1].date;
   $("selection").textContent="点击＋放大蜡烛图，点击－缩小查看更长历史。";
   $("status").textContent="行情获取成功。成交量单位及复权口径以数据源为准。";
+  refreshQuotes();
  }catch(e){bars=[];drawEmpty();$("status").textContent="获取失败："+(e.message||"网络或接口异常")+"。可检查网络后重试。";$("selection").textContent="没有显示模拟数据，避免误导。"}
  finally{$("search").disabled=false}
 }
@@ -211,7 +212,7 @@ async function getTencentQuotes(codes){
  const r=await fetchThroughFreeProxy("https://qt.gtimg.cn/q="+symbols,15000),raw=new TextDecoder("gbk").decode(await r.arrayBuffer());return parseTencentQuotes(raw);
 }
 async function getEastmoneyQuotes(codes){
- const secids=codes.map(c=>marketId(c)+"."+c).join(",");
+ const secids=codes.map(c=>(indexQuoteDefs.some(x=>x.code===c)?"1":marketId(c))+"."+c).join(",");
  const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f2,f3,f4,f5,f6,f12,f13,f14,f17,f18&secids="+secids;
  const r=await fetchThroughFreeProxy(url,15000),j=await r.json(),rows=j?.data?.diff||[];const out={};
  rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18)}});return out;
@@ -230,7 +231,7 @@ function fmtQuote(v){return Number.isFinite(v)?v.toLocaleString("zh-CN",{minimum
 function quoteCard(q,label){
  const up=Number(q.pct)>0,down=Number(q.pct)<0,color=up?"#f07878":down?"#35c99a":"#d5deea";
  const change=(q.change==null?"--":(q.change>0?"+":"")+fmtQuote(q.change)),pct=(q.pct==null?"--":(q.pct>0?"+":"")+fmtQuote(q.pct)+"%");
- return '<div class="metric"><span class="muted">'+label+'</span><b style="color:'+color+'">'+fmtQuote(q.price)+'</b><span class="muted">'+change+' · '+pct+'</span></div>';
+ const details="开 "+fmtQuote(q.open)+" · 高 "+fmtQuote(q.high)+" · 低 "+fmtQuote(q.low);const turnover=q.amount>0?" · 额 "+(q.amount>=1e8?(q.amount/1e8).toFixed(2)+"亿":(q.amount/1e4).toFixed(0)+"万"):"";return '<div class="metric"><span class="muted">'+label+'</span><b style="color:'+color+'">'+fmtQuote(q.price)+'</b><span class="muted">'+change+' · '+pct+'</span><span class="muted">'+details+turnover+'</span></div>';
 }
 async function refreshQuotes(){
  const source=$("quoteSource").value,codes=indexQuoteDefs.map(x=>x.code);if(currentCode)codes.push(currentCode);
