@@ -84,7 +84,7 @@ def fetch_kline(stock, count=260):
             body = raw[raw.find("=") + 1:] if "=" in raw else raw
             obj = json.loads(body)
             node = (obj.get("data") or {}).get(symbol) or {}
-            rows = node.get("qfqday") or node.get("day") or []
+            rows = node.get("qfqday") or []
             parsed = []
             for row in rows:
                 if len(row) < 3:
