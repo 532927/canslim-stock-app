@@ -258,6 +258,7 @@ function getStockItems(raw){
 }
 function selectStock(code,name){
  currentCode=String(code);currentName=name||"";currentSecid=tencentSymbol(currentCode);
+ for(const key of ["C","A","S","L","I","N"])setCanSlimDimension(key,null,"正在分析当前个股；旧股票结果已清除。");
  $("code").value=(currentName?currentName+" (":"")+currentCode+(currentName?")":"");
  $("searchResults").classList.remove("show");
  $("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">正在读取该股票最新价格…</div></div>';
@@ -670,7 +671,7 @@ async function loadMarket(force=false){
 function fmt(v){return Number(v).toFixed(2)}
 function updateNSignal(){
  const node=$("nSignal"),detail=$("nDetail");
- if(!bars.length){node.textContent="等待K线";detail.textContent="暂无有效价格数据";return}
+ if(!bars.length){node.textContent="等待K线";detail.textContent="暂无有效价格数据";setCanSlimDimension("N",null,"等待有效日K数据。");return}
  const windowSize=period==="day"?252:52,prior=bars.slice(Math.max(0,bars.length-windowSize-1),-1),latest=bars[bars.length-1];
  if(!prior.length){node.textContent="数据不足";detail.textContent="需要至少两根K线";return}
  const priorHigh=Math.max(...prior.map(x=>x.high).filter(Number.isFinite));
@@ -915,6 +916,7 @@ async function analyzeFundamentals(code){
   }catch(e){
    $("fundamentalGrid").innerHTML='<div class="metric"><span class="muted">C · 当季盈利</span><b>无法判断</b><span class="muted">没有足够可靠的扣非数据</span></div><div class="metric"><span class="muted">A · 年度盈利</span><b>无法判断</b><span class="muted">没有足够可靠的扣非数据</span></div>';
    $("fundamentalStatus").textContent="财报读取失败："+(e.message||"网络异常")+"。可稍后重试；不会用普通净利润代替扣非净利润。";
+   setCanSlimDimension("C",null,"财报读取失败或扣非字段不可用。");setCanSlimDimension("A",null,"财报读取失败或年度数据不足。");
   }
  })().finally(()=>{fundamentalPromise=null});
  return fundamentalPromise;
@@ -1376,22 +1378,24 @@ $("search").addEventListener("click",searchStocks);$("retryMarket").addEventList
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 async function runMarketCandidateScan(){
  const status=$("marketScanStatus"),detail=$("marketScanDetail"),box=$("marketScanList");
- status.textContent="正在读取申万分类与三级行业景气榜…";box.innerHTML="";
+ status.textContent="正在读取全市场申万分类与已验证行业景气数据…";box.innerHTML="";
  try{
   const map=await loadSwIndustryMap();if(!industryStrengthData)await loadIndustryStrength();
-  const sectors=(industryStrengthData?.industries||[]).slice(0,10);
-  if(!sectors.length)throw new Error("没有可用的官方验证三级行业景气数据；不以二级行业代替。");
-  const candidates=[],seen=new Set();
-  for(const sector of sectors){
-   const group=(map.industries||[]).find(x=>x.industryCode===sector.industryCode||(x.l3===sector.l3&&x.l2===sector.l2));
-   if(!group||!Array.isArray(group.codes))continue;
-   for(const key of group.codes){const code=String(key).slice(0,6);if(!/^\d{6}$/.test(code)||seen.has(code))continue;seen.add(code);candidates.push({code,industry:sector.l3,score:Number(sector.score),rank:sectors.indexOf(sector)+1});}
+  const strengthRows=industryStrengthData?.industries||[];
+  const strengthByCode=new Map(strengthRows.map((x,i)=>[x.industryCode,{...x,rank:i+1}]));
+  const groups=map.industries||[],candidates=[];
+  for(const [stockKey,info] of Object.entries(map.stocks||{})){
+   const code=String(stockKey).slice(0,6);if(!/^\d{6}$/.test(code))continue;
+   const group=groups.find(x=>x.l2===info.l2&&x.l3===info.l3);
+   const strength=group?strengthByCode.get(group.industryCode):null;
+   candidates.push({code,industry:info.l3||info.l2||"行业未知",l2:info.l2||"",score:strength?Number(strength.score):null,rank:strength?.rank||999});
   }
-  if(!candidates.length)throw new Error("景气前十行业没有可用成分名单。");
-  const watch=readWatchlist(),rows=candidates.slice(0,60);
-  box.innerHTML='<div class="muted">候选池 '+candidates.length+'只 · 展示前'+rows.length+'只</div>'+rows.map(x=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #263b57"><div><b>'+x.code+'</b><div class="muted">'+escapeIndustryText(x.industry)+' · 行业景气第'+x.rank+' · 分数 '+x.score.toFixed(2)+'</div></div><div style="display:flex;gap:5px"><button type="button" data-scan-open="'+x.code+'" style="min-height:32px;padding:0 9px">分析</button><button type="button" data-scan-add="'+x.code+'" style="min-height:32px;padding:0 9px;background:#34445d">'+(watch.includes(x.code)?"已关注":"关注")+'</button></div></div>').join("");
-  status.textContent="候选池生成成功 · "+candidates.length+"只";
-  detail.textContent="来源：申万官方分类映射 + 官方成分核验后的景气前十。当前是行业候选初筛，尚未完成全市场逐股财务/机构筛选。";
+  if(!candidates.length)throw new Error("申万分类映射中没有可用股票。");
+  candidates.sort((a,b)=>a.rank-b.rank||(b.score??-1)-(a.score??-1)||a.code.localeCompare(b.code));
+  const watch=readWatchlist(),rows=candidates.slice(0,60),verified=candidates.filter(x=>x.rank!==999).length;
+  box.innerHTML='<div class="muted">全市场分类覆盖 '+candidates.length+'只 · 有验证景气排名的行业成分 '+verified+'只 · 展示优先级前'+rows.length+'只</div>'+rows.map(x=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #263b57"><div><b>'+x.code+'</b><div class="muted">'+escapeIndustryText(x.industry)+' · '+(x.rank===999?"行业景气数据未验证":"行业景气第"+x.rank+" · "+(x.score??0).toFixed(2)+"分")+'</div></div><div style="display:flex;gap:5px"><button type="button" data-scan-open="'+x.code+'" style="min-height:32px;padding:0 9px">分析</button><button type="button" data-scan-add="'+x.code+'" style="min-height:32px;padding:0 9px;background:#34445d">'+(watch.includes(x.code)?"已关注":"关注")+'</button></div></div>').join("");
+  status.textContent="全市场候选池生成成功 · "+candidates.length+"只";
+  detail.textContent="按申万三级行业景气度排序；未通过官方验证的行业不伪造景气排名。当前完成的是全市场行业优先级候选池，不是逐股七维筛选；财报与机构数据需通过个股分析进一步验证。";
  }catch(e){status.textContent="扫描失败";detail.textContent=e.message||"候选池暂不可用";}
 }
 
