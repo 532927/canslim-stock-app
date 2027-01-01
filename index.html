@@ -995,7 +995,8 @@ async function calculateIndustryRsRanking(){
    const freshScored=scored.filter(x=>Number.isFinite(Date.parse(x.latestDate))&&Date.parse(x.latestDate)>=freshCutoff);
    scored.splice(0,scored.length,...freshScored);
    const allowedFailures=Math.max(3,Math.ceil(codes.length*0.1));
-   const complete=scored.length>=Math.ceil(codes.length*0.9)&&failed.length<=allowedFailures&&scored.some(x=>x.code===targetCode);
+   const minCoverage=Math.ceil(codes.length*0.85);
+   const complete=scored.length>=minCoverage&&failed.length<=allowedFailures&&scored.some(x=>x.code===targetCode);
    if(!complete){
     const staleNote=staleCount>0?"；已剔除 "+staleCount+" 家超过14天的过期成分行情":"";
     result.innerHTML="<b>无法生成行业排名</b><div class=\"muted\">完整覆盖 "+scored.length+"/"+codes.length+" 家；失败 "+failed.length+" 家"+staleNote+"。为避免部分样本误导，不显示前二/前三结论。</div><div class=\"muted\">可稍后重试；已成功读取的个股历史数据会缓存24小时。</div>";return;
@@ -1003,7 +1004,7 @@ async function calculateIndustryRsRanking(){
    scored.sort((a,b)=>b.score-a.score);
    const rank=scored.findIndex(x=>x.code===targetCode)+1,currentRow=scored.find(x=>x.code===targetCode),percentile=rank>0&&scored.length>1?((scored.length-rank)/(scored.length-1)*100):rank===1?100:null,leaders=scored.slice(0,topN),title=useFallback?selected.l2+" · 二级行业前三":selected.l3+" · 三级行业前二";
    const lines=leaders.map((x,i)=>"<div style=\"display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #263b57\"><span>"+String(i+1)+". "+escapeIndustryText(x.code)+(x.code===targetCode?"（当前个股）":"")+"</span><b>"+(x.score*100).toFixed(2)+"%</b></div>").join("");
-   result.innerHTML="<b>"+title+" · "+(rank>0?"当前个股第 "+rank+"/"+scored.length+" 名":"当前个股未在行业成分名单中")+"</b><div class=\"muted\">当前个股12个月加权RS："+(currentRow?(currentRow.score*100).toFixed(2)+"%":"未进入成分名单")+(percentile!==null?" · 行业内相对分位 "+percentile.toFixed(1)+"%":"")+"</div><div class=\"muted\">RS新鲜行情 "+scored.length+"/"+codes.length+" 家"+(staleCount?" · 已剔除过期 "+staleCount+" 家":"")+" · 最新行情日期 "+escapeIndustryText(new Date(maxDate).toISOString().slice(0,10))+" · 12个月加权表现 · 请求失败 "+failed.length+" 家（允许上限 "+allowedFailures+" 家）</div>"+lines+"<div class=\"muted\">权重：最近3个月40% + 前3个月20% + 再前3个月20% + 最早3个月20%。至少90%成分行情有效、当前股票行情有效后才给出排名。</div>";
+   result.innerHTML="<b>"+title+" · "+(rank>0?"当前个股第 "+rank+"/"+scored.length+" 名":"当前个股未在行业成分名单中")+"</b><div class=\"muted\">当前个股12个月加权RS："+(currentRow?(currentRow.score*100).toFixed(2)+"%":"未进入成分名单")+(percentile!==null?" · 行业内相对分位 "+percentile.toFixed(1)+"%":"")+"</div><div class=\"muted\">RS新鲜行情 "+scored.length+"/"+codes.length+" 家"+(staleCount?" · 已剔除过期 "+staleCount+" 家":"")+" · 覆盖率 "+(scored.length/codes.length*100).toFixed(1)+"% · 最新行情日期 "+escapeIndustryText(new Date(maxDate).toISOString().slice(0,10))+" · 12个月加权表现 · 请求失败 "+failed.length+" 家（允许上限 "+allowedFailures+" 家）</div>"+lines+"<div class=\"muted\">权重：最近3个月40% + 前3个月20% + 再前3个月20% + 最早3个月20%。至少85%成分行情有效、当前股票行情有效后才给出排名；过期和请求失败的成分不参与排序。</div>";
   }catch(e){result.textContent="计算失败："+(e.message||"行业RS数据异常")}
   finally{const b=$("calcIndustryRs");if(b)b.disabled=false}
  })().finally(()=>{industryRsPromise=null});
