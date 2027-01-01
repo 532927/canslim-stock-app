@@ -75,6 +75,12 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="metric"><span class="muted">12个月加权超额收益</span><b id="rsExcess">等待分析</b><span class="muted" id="rsDetail">相对沪深300 / 中证500</span></div>
 </div>
 <p class="status" id="rsStatus">选择个股后自动计算；样本不足或接口失败时显示无法判断。</p>
+<div class="grid" style="margin-top:10px">
+ <div class="metric"><span class="muted">追加日 · 近一个月</span><b id="addDayCount">等待日K</b><span class="muted" id="addDayHint">下跌放量、盘中探底≥3%、收盘跌幅不足1%</span></div>
+ <div class="metric"><span class="muted">派发日 · 近一个月</span><b id="distDayCount">等待日K</b><span class="muted" id="distDayHint">上涨放量、盘中冲高≥3%、收盘涨幅不足1%</span></div>
+</div>
+<div class="metric" style="margin-top:9px"><span class="muted">追加日 / 派发日明细</span><div id="marketDayDetails" class="notice" style="margin-top:7px">等待日K数据</div></div>
+<p class="notice">识别口径：成交量≥此前5个交易日平均量的150%；追加日要求收盘下跌、最低价较前收盘下探≥3%、收盘跌幅小于1%；派发日要求收盘上涨、最高价较前收盘冲高≥3%、收盘涨幅小于1%。只统计最近21个交易日，不把当日成交量计入五日均量。</p>
 </section>
 <section class="panel" id="institutionPanel">
 <strong>CAN SLIM · I / L 机构持仓与行业地位</strong>
@@ -222,43 +228,76 @@ async function searchStocks(){
  finally{$("search").disabled=false}
 }
 
-// RS provisional calculation: four consecutive 63-session excess-return windows.
-// This is NOT the official 1-99 cross-sectional rating until a full-market universe is available.
+// RS: date-aligned four-quarter relative strength plus transparent model score.
+// A true market-wide 1-99 percentile requires a complete A-share historical universe;
+// never present a benchmark-derived score as that percentile.
 function parseKlineRows(rows){
- return (rows||[]).map(line=>{const p=String(line).split(",");return {date:p[0],close:Number(p[2])}}).filter(x=>x.date&&Number.isFinite(x.close)&&x.close>0);
+ return (rows||[]).map(line=>{
+  const p=String(line).split(",");
+  return {date:p[0],open:Number(p[1]),close:Number(p[2]),high:Number(p[3]),low:Number(p[4]),volume:Number(p[5])};
+ }).filter(x=>x.date&&Number.isFinite(x.close)&&x.close>0);
 }
-function quarterReturn(data,fromBack,toBack){
+function alignedReturn(data,fromBack,toBack){
  const end=data.length-1-fromBack,start=data.length-1-toBack;
  if(start<0||end<0||start>=end)return null;
  return data[end].close/data[start].close-1;
 }
+function renderMarketDays(rows){
+ const data=parseKlineRows(rows).filter(x=>Number.isFinite(x.high)&&Number.isFinite(x.low)&&Number.isFinite(x.volume)&&x.volume>0);
+ const recent=data.slice(-21),adds=[],dists=[];
+ for(let i=Math.max(5,data.length-21);i<data.length;i++){
+  const x=data[i],prev=data[i-1];if(!prev||!Number.isFinite(x.volume)||x.volume<=0)continue;
+  const base=data.slice(i-5,i).reduce((sum,v)=>sum+v.volume,0)/5;
+  if(!base)continue;
+  const ratio=x.volume/base,down=x.close/prev.close-1,low=x.low/prev.close-1,up=x.close/prev.close-1,high=x.high/prev.close-1;
+  if(ratio>=1.5&&down<0&&low<=-.03&&down>-.01)adds.push({date:x.date,ratio,extreme:low,close:down});
+  if(ratio>=1.5&&up>0&&high>=.03&&up<.01)dists.push({date:x.date,ratio,extreme:high,close:up});
+ }
+ $("addDayCount").textContent=adds.length+" 次";
+ $("distDayCount").textContent=dists.length+" 次";
+ $("addDayHint").textContent=adds.length?adds.map(x=>x.date+"（"+(x.ratio*100).toFixed(0)+"%量）").join("、"):"近21个交易日未发现";
+ $("distDayHint").textContent=dists.length?dists.map(x=>x.date+"（"+(x.ratio*100).toFixed(0)+"%量）").join("、"):"近21个交易日未发现";
+ const line=(label,arr,isAdd)=>arr.length?arr.map(x=>label+" "+x.date+" · 成交量"+(x.ratio*100).toFixed(0)+"% · 盘中"+(x.extreme*100).toFixed(2)+"% · 收盘"+(x.close*100>=0?"+":"")+(x.close*100).toFixed(2)+"%").join("<br>"):label+"：暂无符合条件的交易日";
+ $("marketDayDetails").innerHTML=line("追加日",adds,true)+"<br>"+line("派发日",dists,false);
+}
 async function analyzeRS(code){
  code=String(code||currentCode||"").trim();
- if(!/^\d{6}$/.test(code))return;
- $("rsRating").textContent="无法判断";$("rsExcess").textContent="计算中…";
- $("rsDetail").textContent="正在读取四个区间的历史行情";
- $("rsStatus").textContent="正在计算相对沪深300和中证500的四阶段加权表现…";
+ if(!/^\\d{6}$/.test(code))return;
+ $("rsRating").textContent="计算中…";$("rsExcess").textContent="计算中…";
+ $("rsDetail").textContent="按共同交易日期对齐四个季度";
+ $("rsStatus").textContent="正在读取个股及两大指数的日K…";
  try{
-  const stockRows=period==="day"&&bars.length>=260?bars.map(x=>x.date+",0,"+x.close):await fetchTencentKline(tencentSymbol(code),"day",600);
-  const [hsRows,zzRows]=await Promise.all([fetchTencentKline("sh000300","day",600),fetchTencentKline("sh000905","day",600)]);
-  const stock=parseKlineRows(stockRows),hs=parseKlineRows(hsRows),zz=parseKlineRows(zzRows);
-  if(stock.length<253||hs.length<253||zz.length<253)throw new Error("至少需要约12个月完整日K数据");
+  const [stockRows,hsRows,zzRows]=await Promise.all([
+   fetchTencentKline(tencentSymbol(code),"day",600),
+   fetchTencentKline("sh000300","day",600),
+   fetchTencentKline("sh000905","day",600)
+  ]);
+  const stock0=parseKlineRows(stockRows),hsMap=new Map(parseKlineRows(hsRows).map(x=>[x.date,x])),zzMap=new Map(parseKlineRows(zzRows).map(x=>[x.date,x]));
+  const stock=[];
+  for(const x of stock0){if(hsMap.has(x.date)&&zzMap.has(x.date))stock.push({date:x.date,close:x.close,high:x.high,low:x.low,volume:x.volume,hs:hsMap.get(x.date).close,zz:zzMap.get(x.date).close})}
+  if(stock.length<253)throw new Error("三组日K共同交易日期不足253个，暂不能计算完整12个月");
   const weights=[.4,.2,.2,.2],windows=[[0,63],[63,126],[126,189],[189,252]];
   let excess=0,parts=[];
   for(let i=0;i<windows.length;i++){
-   const [from,to]=windows[i],sr=quarterReturn(stock,from,to),hr=quarterReturn(hs,from,to),zr=quarterReturn(zz,from,to);
-   if(sr===null||hr===null||zr===null)throw new Error("某个季度区间历史数据不足");
+   const [from,to]=windows[i],sr=alignedReturn(stock,from,to),hr=stock[stock.length-1-from].hs/stock[stock.length-1-to].hs-1,zr=stock[stock.length-1-from].zz/stock[stock.length-1-to].zz-1;
+   if(sr===null||!Number.isFinite(hr)||!Number.isFinite(zr))throw new Error("某个季度区间历史数据不足");
    const ex=sr-(hr+zr)/2;excess+=weights[i]*ex;parts.push((ex*100).toFixed(1)+"%");
   }
+  // A transparent 1-99 model score, centered at 50 when matching the benchmark.
+  // It is NOT a cross-sectional percentile or official IBD RS Rating.
+  const modelScore=Math.max(1,Math.min(99,Math.round(50+excess*160)));
+  $("rsRating").textContent=modelScore+" 分";
+  $("rsRating").style.color=modelScore>=70?"#35c99a":modelScore<40?"#f07878":"#f0c36b";
   $("rsExcess").textContent=(excess>0?"+":"")+(excess*100).toFixed(2)+"%";
   $("rsExcess").style.color=excess>=0?"#35c99a":"#f07878";
-  $("rsRating").textContent="待全市场排名";
-  $("rsDetail").textContent="四阶段超额收益："+parts.join(" / ");
-  $("rsStatus").textContent="阶段计算成功 · "+stock[stock.length-1].date+"；这是相对两大指数的加权超额收益，不等同于全市场RS 1～99评级。";
+  $("rsDetail").textContent="四阶段超额："+parts.join(" / ")+"；模型分非全市场百分位";
+  $("rsStatus").textContent="计算成功 · "+stock[stock.length-1].date+" · 与沪深300/中证500等权比较；正式全市场RS百分位仍需完整A股样本。";
+  renderMarketDays(stockRows);
  }catch(e){
   $("rsRating").textContent="无法判断";$("rsExcess").textContent="无法判断";
   $("rsDetail").textContent=e.message||"历史行情不足";
-  $("rsStatus").textContent="RS计算失败："+(e.message||"行情接口异常")+"；不会用单一指数涨幅冒充RS评级。";
+  $("rsStatus").textContent="RS计算失败："+(e.message||"行情接口异常")+"；不生成虚假评级。";
+  $("addDayCount").textContent="无法判断";$("distDayCount").textContent="无法判断";$("marketDayDetails").textContent="日K数据未能完整读取，无法识别追加日和派发日。";
  }
 }
 
