@@ -84,6 +84,15 @@ def fetch_kline(stock, count=260):
             obj = json.loads(body)
             node = (obj.get("data") or {}).get(symbol) or {}
             rows = node.get("qfqday") or []
+            # Empty K-line payloads can be transient Tencent throttling/network
+            # responses. Retry those, but do not waste retries on genuinely
+            # short histories (e.g. newly listed shares).
+            if not rows:
+                last_error = RuntimeError("腾讯接口暂时未返回K线")
+                if attempt == 0:
+                    time.sleep(0.8)
+                    continue
+                return {"error": str(last_error), "symbol": symbol}
             parsed = []
             for row in rows:
                 if len(row) < 3:
@@ -94,7 +103,7 @@ def fetch_kline(stock, count=260):
                     continue
             parsed.sort(key=lambda x: x[0])
             if len(parsed) < 127:
-                return None
+                return {"error": f"历史K线不足：{len(parsed)}根", "symbol": symbol}
             # Match the app's 63-session 60% + prior 63-session 40% formula.
             latest_date = parsed[-1][0]
             latest = parsed[-1][1]
