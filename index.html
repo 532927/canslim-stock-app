@@ -38,6 +38,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#e65b66">上涨</span><span style="--c:#25b58a">下跌</span><span style="--c:#ff8c42">成交量MA5</span><span style="--c:#62d6a5">成交量MA10</span>
 </div></div>
 <div class="info"><span id="stockInfo">尚未加载股票</span><span id="dataInfo">前复权 · 对数刻度</span></div>
+<p class="notice" id="ohlcInfo">开盘、收盘、最高、最低及本周期涨跌幅将在加载K线后显示。</p>
 <p class="notice" id="selection">输入6位股票代码后查询。日K加载约600根，周K加载约260根。</p>
 <p class="status" id="status">数据来源：腾讯财经公开历史行情接口，经免费跨域中转读取；可能限流或调整。</p>
 </section>
@@ -82,7 +83,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <footer>个人研究用途 · 不构成投资建议 · 行情可能延迟或缺失</footer>
 <script>
 const $=id=>document.getElementById(id);
-let currentCode="",currentSecid="",currentName="",period="day",bars=[],viewCount=100;
+let currentCode="",currentSecid="",currentName="",period="day",bars=[],viewCount=60;
 const api="https://push2his.eastmoney.com/api/qt/stock/kline/get";
 function secid(code){return (/^(5|6|9)/.test(code)?"1.":"0.")+code}
 function tencentSymbol(code){code=String(code);return (/^(6|5|9)/.test(code)?"sh":"sz")+code}
@@ -175,16 +176,18 @@ async function loadKline(){
   if(!Array.isArray(lines)||!lines.length)throw new Error("没有找到该代码的K线数据，请检查代码或稍后重试");
   bars=lines.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
   if(!bars.length)throw new Error("行情数据格式异常");
-  viewCount=Math.min(viewCount,bars.length);if(viewCount<25)viewCount=Math.min(100,bars.length);
+  viewCount=Math.min(viewCount,bars.length);if(viewCount<25)viewCount=Math.min(60,bars.length);
   drawChart();
   $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(period==="day"?"日K":"周K")+" · "+bars.length+"根";
   $("dataInfo").textContent="前复权 · 对数刻度 · 截至 "+bars[bars.length-1].date;
+  updateOhlcInfo();
   $("selection").textContent="点击＋放大蜡烛图，点击－缩小查看更长历史。";
   $("status").textContent="行情获取成功。成交量单位及复权口径以数据源为准。";
   refreshQuotes();
  }catch(e){bars=[];drawEmpty();$("status").textContent="获取失败："+(e.message||"网络或接口异常")+"。可检查网络后重试。";$("selection").textContent="没有显示模拟数据，避免误导。"}
  finally{$("search").disabled=false}
 }
+function updateOhlcInfo(){if(!bars.length)return;const b=bars[bars.length-1],prev=bars.length>1?bars[bars.length-2].close:null,pct=prev?((b.close-prev)/prev*100):null,up=b.close>=b.open,color=up?"#ff7885":"#20d6a0";$("ohlcInfo").innerHTML='<span style="color:'+color+'">最新'+(period==="day"?"日K":"周K")+'（'+b.date+'）</span>　开盘 '+fmtQuote(b.open)+'　收盘 <b>'+fmtQuote(b.close)+'</b>　最高 '+fmtQuote(b.high)+'　最低 '+fmtQuote(b.low)+'　涨跌幅 <b style="color:'+(pct>=0?"#ff7885":"#20d6a0")+'">'+(pct==null?"--":(pct>0?"+":"")+pct.toFixed(2)+"%")+"</b>";}
 function drawEmpty(){const c=$("kchart"),ctx=c.getContext("2d"),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);ctx.fillStyle="#8191a9";ctx.textAlign="center";ctx.font="14px sans-serif";ctx.fillText("输入股票代码，加载真实K线",w/2,h/2)}
 function drawChart(){
  const c=$("kchart"),ctx=c.getContext("2d"),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
@@ -194,7 +197,7 @@ function drawChart(){
  ctx.font="10px sans-serif";ctx.textAlign="right";ctx.strokeStyle="#23334a";ctx.fillStyle="#91a0b7";ctx.lineWidth=1;
  for(let i=0;i<=4;i++){const yy=top+i*priceH/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();const val=Math.exp(hi-i*(hi-lo)/4);ctx.fillText(val>=100?val.toFixed(0):val.toFixed(2),left-6,yy+3)}
  const ema20=exponentialAverage(bars,20).slice(start),ema50=exponentialAverage(bars,50).slice(start),ema200=exponentialAverage(bars,200).slice(start);
- shown.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close)),bh=Math.max(1,yh-yo);ctx.fillRect(x-candleW/2,yo,candleW,bh)});
+ shown.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close)),bh=Math.max(2,yh-yo);if(up){ctx.fillStyle="#0d1726";ctx.lineWidth=1.35;ctx.strokeStyle="#ff6673";ctx.fillRect(x-candleW/2,yo,candleW,bh);ctx.strokeRect(x-candleW/2,yo,candleW,bh)}else{ctx.fillStyle="#20d6a0";ctx.strokeStyle="#20d6a0";ctx.lineWidth=1.1;ctx.fillRect(x-candleW/2,yo,candleW,bh);ctx.strokeRect(x-candleW/2,yo,candleW,bh)}});
  function line(vals,color){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.3;let started=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step,yy=y(v);if(!started){ctx.moveTo(x,yy);started=true}else ctx.lineTo(x,yy)});ctx.stroke()}
  line(ema20,"#ffd166");line(ema50,"#00d4ff");line(ema200,"#d58bff");
  const maxVol=Math.max(...shown.map(x=>x.volume||0),1),vma5=volumeAverage(bars,5).slice(start),vma10=volumeAverage(bars,10).slice(start);shown.forEach((b,i)=>{const x=left+(i+.5)*step,bh=(b.volume||0)/maxVol*volH;ctx.fillStyle=b.close>=b.open?"#a94c59":"#247c68";ctx.fillRect(x-candleW/2,volTop+volH-bh,candleW,Math.max(1,bh))});
@@ -246,7 +249,7 @@ async function refreshQuotes(){
   $("quoteStatus").textContent="数据源："+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+" · 获取时间："+new Date().toLocaleString("zh-CN")+" · 具体行情时效以数据源为准。";
  }catch(e){$("quoteStatus").textContent="获取失败："+(e.message||"网络或接口异常")+"。可切换数据源重试。"}
 }
-document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");period=b.dataset.period;viewCount=period==="day"?100:80;if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty()}));
+document.querySelectorAll("[data-period]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-period]").forEach(x=>x.classList.remove("active"));b.classList.add("active");period=b.dataset.period;viewCount=period==="day"?60:50;if(currentCode){$("code").value=currentCode;loadKline()}else drawEmpty()}));
 $("zoomIn").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.max(20,Math.floor(viewCount*.75));drawChart()});
 $("zoomOut").addEventListener("click",()=>{if(!bars.length)return;viewCount=Math.min(bars.length,Math.max(viewCount+1,Math.ceil(viewCount*1.35)));drawChart()});
 $("search").addEventListener("click",searchStocks);$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
