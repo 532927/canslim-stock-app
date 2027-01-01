@@ -383,7 +383,8 @@ async function loadMarketIndex(code,canvasId,infoId,name){
  drawMarketChart($(canvasId),data);
  $(infoId).textContent=(fromCache?"本地缓存（非最新）":"腾讯财经")+" · "+(marketPeriod==="day"?"日线":"周线")+" · 截至 "+data[data.length-1].date+" · "+data.length+"根";
 }
-const marketDrawFrames={};function scheduleMarketDraw(id){if(marketDrawFrames[id])return;marketDrawFrames[id]=requestAnimationFrame(()=>{marketDrawFrames[id]=0;const canvas=$(id),data=marketChartData[id];if(canvas&&data)drawMarketChart(canvas,data)})}\nconst marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100},marketViewStart={hs300Chart:0,zz500Chart:0,shChart:0},marketDrags={};
+const marketDrawFrames={};function scheduleMarketDraw(id){if(marketDrawFrames[id])return;marketDrawFrames[id]=requestAnimationFrame(()=>{marketDrawFrames[id]=0;const canvas=$(id),data=marketChartData[id];if(canvas&&data)drawMarketChart(canvas,data)})}
+const marketChartData={},marketZoom={hs300Chart:100,zz500Chart:100,shChart:100},marketViewStart={hs300Chart:0,zz500Chart:0,shChart:0},marketDrags={};
 function marketMaxStart(id){const d=marketChartData[id]||[];return Math.max(0,d.length-(marketZoom[id]||100))}
 function zoomMarket(id,delta){
  const data=marketChartData[id];if(!data)return;
@@ -871,7 +872,8 @@ function zoomStockChart(factor){
 $("zoomIn").addEventListener("click",()=>zoomStockChart(.75));
 $("zoomOut").addEventListener("click",()=>zoomStockChart(1.35));
 $("chartLatest").addEventListener("click",()=>{if(!bars.length)return;viewStart=Math.max(0,bars.length-viewCount);drawChart()});
-let stockDrawFrame=0;function scheduleStockDraw(){if(stockDrawFrame)return;stockDrawFrame=requestAnimationFrame(()=>{stockDrawFrame=0;drawChart()})}\nconst stockCanvas=$("kchart");
+let stockDrawFrame=0;function scheduleStockDraw(){if(stockDrawFrame)return;stockDrawFrame=requestAnimationFrame(()=>{stockDrawFrame=0;drawChart()})}
+const stockCanvas=$("kchart");
 stockCanvas.addEventListener("pointerdown",e=>{
  if(!bars.length)return;
  chartDrag={pointerId:e.pointerId,x:e.clientX,start:viewStart,count:viewCount,width:stockCanvas.clientWidth-58};
