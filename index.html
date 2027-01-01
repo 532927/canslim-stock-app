@@ -86,15 +86,25 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
  <p class="notice">识别口径：成交量≥此前5个交易日平均量的150%；追加日要求最低价较前收盘下探≥2.5%、收盘涨跌幅在-1%至+0.5%之间；派发日要求最高价较前收盘冲高≥2.5%、收盘涨跌幅在-0.5%至+1%之间。只统计最近21个交易日，不把当日成交量计入五日均量。</p>
  </section>
 <section class="panel" id="institutionPanel">
-<strong>CAN SLIM · I / L 机构持仓与行业地位</strong>
-<p class="notice">I：公募基金 + 国家队公开持仓；北向资金为可选补充。L：优先列出景气行业；申万三级行业前2，三级成分股不足5家时按申万二级前三。行业分类与成分股数据接入验证前不作虚假排名。</p>
+<strong>CAN SLIM · I 机构持仓</strong>
+<p class="notice">公募基金 + 国家队公开持仓；北向资金为可选补充。所有持仓均按公开披露期展示，不把主力资金流冒充机构持仓。</p>
 <div class="search"><input id="institutionCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码"><button id="analyzeInstitution" type="button">分析 I</button></div>
 <div class="grid" id="institutionGrid" style="margin-top:11px">
 <div class="metric"><span class="muted">公募基金</span><b>等待分析</b><span class="muted">持仓家数 / 持股变化</span></div>
-<div class="metric"><span class="muted">国家队 / 社保养老</span><b>等待分析</b><span class="muted">中央汇金、证金、社保等公开持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div><div class="metric"><span class="muted">L · 行业地位</span><b>等待行业数据</b><span class="muted">景气行业；三级前2/真龙头；不足5家按二级前三</span></div>
+<div class="metric"><span class="muted">国家队 / 社保养老</span><b>等待分析</b><span class="muted">中央汇金、证金、社保等公开持仓</span></div><div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件</span></div>
 </div>
-<p class="status" id="institutionStatus">选中个股后读取公募及国家队公开股东持仓；北向为可选补充。行业景气与申万龙头名单将在数据源验证后接入。</p>
-<p class="notice" id="institutionDetail">行情与S使用腾讯；I以公募基金和国家队公开披露为主；北向资金为可选项，不以主力资金流冒充机构持仓。</p>
+<p class="status" id="institutionStatus">选中个股后读取公募及国家队公开股东持仓；北向为可选补充。</p>
+<p class="notice" id="institutionDetail">I以公募基金和国家队公开披露为主；北向资金为可选项，不以主力资金流冒充机构持仓。</p>
+</section>
+<section class="panel" id="leaderPanel">
+<strong>CAN SLIM · L 行业景气度与申万龙头</strong>
+<p class="notice">第一阶段：腾讯财经申万一级、二级板块强度。综合近5/20/60日涨幅、上涨家数占比，观察行业趋势与市场广度；行业当日领涨股单独标注，不等于中长期龙头。申万三级成分股归属与行业内前二排名仍在验证中。</p>
+<button id="refreshLeaderIndustry" type="button" style="width:100%">刷新行业景气度</button>
+<div class="grid" id="leaderIndustryGrid" style="margin-top:11px">
+<div class="metric"><span class="muted">申万一级 / 二级</span><b>等待数据</b><span class="muted">点击刷新读取腾讯板块排行</span></div>
+</div>
+<p class="status" id="leaderIndustryStatus">尚未读取行业排行；不会用概念板块代替申万行业。</p>
+<p class="notice" id="leaderIndustryDetail">行业强度分为横向比较指标，不是财报景气度。后续接入申万三级成分股与扣非业绩/营收中位数，完成三级前二及不足5家按二级前三的规则。</p>
 </section>
 <section class="panel">
 <strong>实时行情数据</strong>
@@ -329,6 +339,9 @@ function validateProxyPayload(target,bytes){
   if(target.includes("/api/qt/stock/get")){
    if(!j?.data||typeof j.data!=="object"||Array.isArray(j.data))throw new Error("东方财富个股详情接口没有返回有效data对象");
   }else if(!Array.isArray(j?.data?.diff)||!j.data.diff.length)throw new Error("东方财富没有返回行情列表");
+ }else if(target.includes("proxy.finance.qq.com/cgi/cgi-bin/rank/pt/getRank")){
+  let j;try{j=JSON.parse(text)}catch(e){throw new Error("腾讯行业排行响应不是有效JSON")}
+  if(Number(j?.code)!==0||!Array.isArray(j?.data?.rank_list)||!j.data.rank_list.length)throw new Error("腾讯行业排行没有返回有效板块列表");
  }else if(target.includes("d.10jqka.com.cn")){
   const a=text.indexOf("("),b=text.lastIndexOf(")");
   let j=null;try{j=JSON.parse(a>=0&&b>a?text.slice(a+1,b):text)}catch(e){}
@@ -857,6 +870,86 @@ async function analyzeFundamentals(code){
  return fundamentalPromise;
 }
 
+// L · Tencent Shenwan level-1 / level-2 sector strength. This is market breadth, not fundamental earnings growth.
+const leaderIndustryCacheKey="leader-industry-tencent-v1";
+function sectorNumber(v){const n=Number(v);return Number.isFinite(n)?n:null}
+function parseTencentSectorRows(json,kind){
+ const raw=json?.data?.rank_list;
+ if(Number(json?.code)!==0||!Array.isArray(raw)||!raw.length)throw new Error("腾讯"+(kind==="hy"?"申万一级":"申万二级")+"板块排行结构异常");
+ return raw.map(x=>{
+  const m=String(x.code||"").match(/^pt01(\d{6})$/),parts=String(x.zgb||"").split("/");
+  const lead=x.lzg||{},leadCode=String(lead.code||"").match(/(\d{6})/);
+  if(!m||!x.name)return null;
+  const members=sectorNumber(parts[1]),up=sectorNumber(parts[0]);
+  return {code:m[1],name:String(x.name),level:kind==="hy"?"申万一级":"申万二级",
+   pct5:sectorNumber(x.zdf_d5),pct20:sectorNumber(x.zdf_d20),pct60:sectorNumber(x.zdf_d60),
+   breadth:members>0&&up!==null?up/members*100:null,upCount:up,memberCount:members,
+   turnover:sectorNumber(x.turnover),turnoverRate:sectorNumber(x.hsl),volumeRatio:sectorNumber(x.lb),
+   leaderCode:leadCode?leadCode[1]:"",leaderName:String(lead.name||""),leaderPct:sectorNumber(lead.zdf)};
+ }).filter(Boolean);
+}
+async function fetchTencentSectorRank(kind){
+ const url="https://proxy.finance.qq.com/cgi/cgi-bin/rank/pt/getRank?board_type="+kind+"&sort_type=price&direct=down&offset=0&count=200";
+ let json;
+ try{
+  const r=await fetch(url,{cache:"no-store",credentials:"omit",headers:{"Accept":"application/json, text/plain, */*"}});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  json=await r.json();
+  if(Number(json?.code)!==0||!Array.isArray(json?.data?.rank_list)||!json.data.rank_list.length)throw new Error("返回数据结构异常");
+ }catch(directError){
+  const r=await fetchThroughFreeProxy(url,15000);json=await r.json();
+ }
+ return parseTencentSectorRows(json,kind);
+}
+function sectorPercentile(rows,key){
+ const valid=rows.filter(x=>Number.isFinite(x[key]));
+ const sorted=[...valid].sort((a,b)=>a[key]-b[key]);
+ const scores=new Map();
+ sorted.forEach((x,i)=>scores.set(x.code,sorted.length<=1?50:i/(sorted.length-1)*100));
+ return scores;
+}
+function scoreSectorGroup(rows){
+ const p5=sectorPercentile(rows,"pct5"),p20=sectorPercentile(rows,"pct20"),p60=sectorPercentile(rows,"pct60"),pb=sectorPercentile(rows,"breadth");
+ return rows.map(x=>{
+  const values=[[p5.get(x.code),.10],[p20.get(x.code),.35],[p60.get(x.code),.35],[pb.get(x.code),.20]].filter(v=>Number.isFinite(v[0]));
+  const weight=values.reduce((a,v)=>a+v[1],0);
+  return {...x,strength:weight?values.reduce((a,v)=>a+v[0]*v[1],0)/weight:null,coverage:weight};
+ }).sort((a,b)=>(b.strength??-1)-(a.strength??-1));
+}
+function escapeIndustryText(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function renderLeaderIndustry(level1,level2,fromCache=false){
+ const groups=[{name:"申万一级 · 前5",rows:scoreSectorGroup(level1).slice(0,5)},{name:"申万二级 · 前5",rows:scoreSectorGroup(level2).slice(0,5)}];
+ $("leaderIndustryGrid").innerHTML=groups.map(g=>'<div class="metric" style="grid-column:1/-1"><b>'+g.name+'</b>'+g.rows.map((x,i)=>'<div style="border-top:1px solid #263b57;padding:9px 0"><div style="display:flex;justify-content:space-between;gap:8px"><strong>'+String(i+1)+'. '+escapeIndustryText(x.name)+'</strong><b>'+ (x.strength===null?"无法评分":x.strength.toFixed(0)+"/100")+'</b></div><div class="muted">近5日 '+(x.pct5===null?"--":x.pct5.toFixed(2)+"%")+' · 20日 '+(x.pct20===null?"--":x.pct20.toFixed(2)+"%")+' · 60日 '+(x.pct60===null?"--":x.pct60.toFixed(2)+"%")+'</div><div class="muted">上涨 '+(x.upCount??"--")+'/'+(x.memberCount??"--")+'（'+(x.breadth===null?"--":x.breadth.toFixed(1)+"%")+'） · 量比 '+(x.volumeRatio===null?"--":x.volumeRatio.toFixed(2))+'</div><div class="muted">当日领涨股：'+(x.leaderName?escapeIndustryText(x.leaderName)+"（"+escapeIndustryText(x.leaderCode)+"，"+(x.leaderPct===null?"--":x.leaderPct.toFixed(2)+"%")+"）":"暂无")+'</div></div>').join("")+'</div>').join("");
+ const stamp=new Date().toLocaleString("zh-CN");
+ $("leaderIndustryStatus").textContent=(fromCache?"实时接口暂不可用，显示本地缓存（可能滞后）":"腾讯财经行业排行读取成功")+" · "+stamp+" · 一级 "+level1.length+"个 / 二级 "+level2.length+"个。";
+ $("leaderIndustryDetail").textContent="强度分：近5日10% + 近20日35% + 近60日35% + 上涨家数占比20%，各项按同级行业横向百分位换算；缺失字段不补造。数据源：腾讯财经公开板块排行。行业当日领涨股仅代表当日涨幅领先，不能替代申万三级行业内的中长期龙头排名。";
+}
+let leaderIndustryPromise=null;
+async function loadLeaderIndustry(){
+ if(leaderIndustryPromise)return leaderIndustryPromise;
+ leaderIndustryPromise=(async()=>{
+  $("leaderIndustryStatus").textContent="正在读取腾讯财经申万一级、二级行业排行…";
+  $("leaderIndustryGrid").innerHTML='<div class="metric"><b>读取中…</b><span class="muted">正在获取两个层级的行业数据</span></div>';
+  try{
+   const [level1,level2]=await Promise.all([fetchTencentSectorRank("hy"),fetchTencentSectorRank("hy2")]);
+   if(level1.length<20||level2.length<50)throw new Error("行业列表覆盖不足（一级 "+level1.length+" / 二级 "+level2.length+"），为避免不完整排名，本次不更新");
+   saveLocalData(leaderIndustryCacheKey,[...level1,...level2]);
+   renderLeaderIndustry(level1,level2,false);
+  }catch(e){
+   const cached=readLocalData(leaderIndustryCacheKey,24*60*60*1000);
+   if(cached&&cached.data.length){
+    const all=cached.data,level1=all.filter(x=>x.level==="申万一级"),level2=all.filter(x=>x.level==="申万二级");
+    if(level1.length>=20&&level2.length>=50)renderLeaderIndustry(level1,level2,true);
+    else $("leaderIndustryStatus").textContent="行业排行读取失败："+(e.message||"数据源异常")+"；缓存覆盖不足，未显示排名。";
+   }else{
+    $("leaderIndustryGrid").innerHTML='<div class="metric"><b>无法判断</b><span class="muted">未取得完整的申万一级、二级排行</span></div>';
+    $("leaderIndustryStatus").textContent="行业排行读取失败："+(e.message||"网络异常")+"；没有可用缓存，本次不生成排名。";
+   }
+  }
+ })().finally(()=>{leaderIndustryPromise=null});
+ return leaderIndustryPromise;
+}
+
 let institutionPromise=null;
 async function analyzeInstitution(code){
  code=String(code||$("institutionCode").value||currentCode).trim();
@@ -933,7 +1026,7 @@ async function analyzeInstitution(code){
    const html=unique.length?unique.map(x=>String(x.HOLDER_NAME||"")+"："+(Number(x.HOLD_NUM)>0?(Number(x.HOLD_NUM)/1e4).toFixed(2)+"万股":"持股数量未披露")+"（"+String(x.HOLDNUM_CHANGE_NAME||x.HOLD_NUM_CHANGE||"变动未披露")+"）").join("<br>"):"该报告期公开前十大股东中未识别到国家队主体";
    nationalState.html='<div class="metric"><span class="muted">国家队 / 社保养老 · '+(latest||"公开披露")+'</span><b>'+(unique.length?unique.length+"个持仓主体":"未识别到明确主体")+'</b><span class="muted">'+html+'</span><span class="muted">仅覆盖公开股东名单，未上榜不代表没有持仓</span></div>';
   }catch(e){nationalState.error=e.message||"股东接口异常";nationalState.html='<div class="metric"><span class="muted">国家队 / 社保养老</span><b>无法判断</b><span class="muted">'+nationalState.error+'</span></div>'}
-  $("institutionGrid").innerHTML=fundState.html+nationalState.html+'<div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件；无可靠数据时不作判断</span></div><div class="metric"><span class="muted">L · 行业地位</span><b>等待行业数据</b><span class="muted">申万三级行业排名前2；暂未接入已验证的申万分类数据</span></div>';
+  $("institutionGrid").innerHTML=fundState.html+nationalState.html+'<div class="metric"><span class="muted">北向资金</span><b>可选项</b><span class="muted">不作为必选评分条件；无可靠数据时不作判断</span></div>';
   $("institutionStatus").textContent="公募："+(fundState.ok?"读取成功，报告期 "+fundState.date:"读取失败") +"；国家队："+(nationalState.ok?"股东披露已读取，报告期 "+(nationalState.date||"未识别"):"读取失败")+"。";
   $("institutionDetail").textContent="公募基金改为按报告期查询 RPT_MUTUAL_HOLD_DET，再按股票代码筛选；国家队读取公开前十大股东披露。两类数据分别判断，互不影响。所有持仓均为滞后披露；北向资金为可选项，不用主力资金流冒充机构持仓。";
  })().finally(()=>{institutionPromise=null});
@@ -1033,7 +1126,7 @@ stockCanvas.addEventListener("wheel",e=>{
  if(!bars.length)return;
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();viewStart=Math.max(0,Math.min(bars.length-viewCount,viewStart+Math.sign(e.deltaX)*Math.max(1,Math.round(viewCount*.12))));drawChart()}
 },{passive:false});
-$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
+$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
 $("search").addEventListener("click",searchStocks);$("retryMarket").addEventListener("click",()=>loadMarket());$("refreshQuotes").addEventListener("click",refreshQuotes);$("quoteSource").addEventListener("change",refreshQuotes);$("code").addEventListener("input",()=>{currentCode="";currentSecid="";currentName="";$("searchResults").classList.remove("show")});$("code").addEventListener("keydown",e=>{if(e.key==="Enter")searchStocks()});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 let resizeTimer=null;
