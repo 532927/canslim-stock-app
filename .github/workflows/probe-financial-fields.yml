@@ -1,0 +1,22 @@
+name: Probe financial report API fields
+
+on:
+  push:
+    paths:
+      - "scripts/probe_financial_fields.py"
+      - ".github/workflows/probe-financial-fields.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate probe script
+        run: python -m py_compile scripts/probe_financial_fields.py
+      - name: Probe Eastmoney financial report schemas
+        run: python scripts/probe_financial_fields.py
