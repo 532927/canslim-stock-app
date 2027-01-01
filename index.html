@@ -19,6 +19,7 @@ button{border:0;border-radius:10px;padding:0 15px;background:#3979d6;color:white
 .chart-wrap{background:#0d1726;border:1px solid #263650;border-radius:11px;overflow:hidden}
 .chart-wrap:fullscreen{width:100vw;height:100dvh;max-width:none;margin:0;border:0;border-radius:0;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom);display:flex;flex-direction:column;justify-content:center;background:#0d1726}
 .chart-wrap:fullscreen canvas.market-canvas{height:calc(100dvh - 92px)!important;min-height:300px;flex:1;width:100%}
+.chart-wrap:fullscreen canvas#kchart{height:calc(100dvh - 112px)!important;min-height:260px;flex:1;width:100%}
 .market-canvas{height:360px!important}
 .market-period-tabs{margin:12px 0 7px}
 .market-period-tabs button{min-width:82px;font-size:15px}
@@ -42,7 +43,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="search"><input id="code" type="search" maxlength="30" autocomplete="off" placeholder="输入企业名称或股票代码，如 贵州茅台 / 600519"><button id="search">搜索</button></div><div id="searchResults" class="search-results"></div>
 <div id="stockQuotePanel" class="stock-quote-panel"><div class="metric"><span class="muted">个股实时价格</span><b>等待行情</b><span class="muted">搜索股票后显示涨跌额与涨跌幅</span></div></div>
 <div class="tabs"><button class="active" data-period="day">日K</button><button data-period="week">周K</button></div>
-<div class="chart-tools"><span class="zoom-label" id="zoomLabel">显示最近60根</span><div class="zoom-group"><button id="zoomIn" aria-label="放大K线">＋</button><button id="zoomOut" aria-label="缩小K线">－</button><button id="chartLatest" style="font-size:12px;min-width:72px">回到最新</button></div></div>
+<div class="chart-tools"><span class="zoom-label" id="zoomLabel">显示最近60根</span><div class="zoom-group"><button id="zoomIn" aria-label="放大K线">＋</button><button id="zoomOut" aria-label="缩小K线">－</button><button id="chartLatest" style="font-size:12px;min-width:72px">回到最新</button><button id="stockFullscreen" style="font-size:12px">横屏放大</button></div></div>
 <div class="chart-wrap"><canvas id="kchart"></canvas><div class="legend">
 <span style="--c:#ffd166">EMA20</span><span style="--c:#00d4ff">EMA50</span><span style="--c:#d58bff">EMA200</span><span style="--c:#e65b66">上涨</span><span style="--c:#25b58a">下跌</span><span style="--c:#ff8c42">成交量MA5</span><span style="--c:#62d6a5">成交量MA10</span>
 </div></div>
@@ -485,7 +486,9 @@ async function openMarketFullscreen(id){
 }
 document.addEventListener("fullscreenchange",()=>{
  const active=document.fullscreenElement;
- if(active?.querySelector("canvas.market-canvas")){
+ if(active?.querySelector("canvas#kchart")){
+  requestAnimationFrame(()=>{if(bars.length)drawChart();else drawEmpty()});
+ }else if(active?.querySelector("canvas.market-canvas")){
   const c=active.querySelector("canvas.market-canvas");
   requestAnimationFrame(()=>{const data=marketChartData[c.id];if(data)drawMarketChart(c,data)});
  }else{
@@ -1000,6 +1003,11 @@ function zoomStockChart(factor){
 $("zoomIn").addEventListener("click",()=>zoomStockChart(.75));
 $("zoomOut").addEventListener("click",()=>zoomStockChart(1.35));
 $("chartLatest").addEventListener("click",()=>{if(!bars.length)return;viewStart=Math.max(0,bars.length-viewCount);drawChart()});
+$("stockFullscreen").addEventListener("click",async()=>{
+ const wrap=stockCanvas.closest(".chart-wrap");if(!wrap)return;
+ try{if(document.fullscreenElement===wrap){await document.exitFullscreen();try{screen.orientation?.unlock?.()}catch(e){}}else{if(document.fullscreenElement)await document.exitFullscreen();await wrap.requestFullscreen();try{if(screen.orientation?.lock)await screen.orientation.lock("landscape")}catch(e){}}
+ }catch(e){$("status").textContent="当前浏览器未允许全屏显示；请尝试手动横屏并使用图表缩放。"}
+});
 let stockDrawFrame=0;function scheduleStockDraw(){if(stockDrawFrame)return;stockDrawFrame=requestAnimationFrame(()=>{stockDrawFrame=0;drawChart()})}
 const stockCanvas=$("kchart");
 stockCanvas.addEventListener("pointerdown",e=>{
