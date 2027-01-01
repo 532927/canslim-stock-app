@@ -279,6 +279,7 @@ async function loadMarketIndex(code,canvasId,infoId,name){
  catch(e){const cached=readLocalData(key);if(!cached)throw e;rows=cached.data;fromCache=true}
  const data=rows.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
  if(data.length<20)throw new Error(name+"历史数据不足");
+ marketViewStart[canvasId]=Math.max(0,data.length-(marketZoom[canvasId]||100));
  drawMarketChart($(canvasId),data);
  $(infoId).textContent=(fromCache?"本地缓存（非最新）":"腾讯财经")+" · 截至 "+data[data.length-1].date+" · "+data.length+"根";
 }
