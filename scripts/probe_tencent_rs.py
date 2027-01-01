@@ -65,8 +65,27 @@ def probe_industry_indexes():
             results.append({"ok": False, "symbol": symbol, "error": f"{type(exc).__name__}: {exc}"})
     return results
 
+def probe_legulegu():
+    urls = [
+        "https://legulegu.com/stockdata/sw-industry-overview",
+        "https://legulegu.com/stockdata/index-composition?industryCode=850111.SI",
+        "https://legulegu.com/stockdata/index-composition?industryCode=850113.SI",
+    ]
+    out = []
+    for url in urls:
+        try:
+            raw = get_bytes(url)
+            html = raw.decode("utf-8", errors="replace")
+            scripts = re.findall(r'<script[^>]+src=[\"\\']([^\"\\']+)', html, flags=re.I)
+            out.append({"url": url, "bytes": len(raw), "title": re.findall(r'<title[^>]*>(.*?)</title>', html, flags=re.I|re.S)[:1],
+                        "has_850111": "850111" in html, "has_table": "<table" in html.lower(),
+                        "scripts": scripts[:30], "snippet": html[:500]})
+        except Exception as exc:
+            out.append({"url": url, "error": f"{type(exc).__name__}: {exc}"})
+    return out
+
 def main():
-    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "errors": []}
+    result = {"universe": [], "rank": None, "kline": None, "sw_industry_indexes": [], "legulegu": [], "errors": []}
     for tag in ("sha", "sza"):
         try:
             result["universe"].append(probe_universe(tag))
@@ -80,7 +99,7 @@ def main():
         result["kline"] = probe_kline("sh600519")
     except Exception as exc:
         result["errors"].append(f"kline: {type(exc).__name__}: {exc}")
-    result["sw_industry_indexes"] = probe_industry_indexes()
+    result["sw_industry_indexes"] = probe_industry_indexes()\n    result["legulegu"] = probe_legulegu()
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
