@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: annual-financial-data-v2
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -25,16 +25,18 @@ jobs:
         uses: actions/checkout@v4
       - name: Validate builder syntax
         run: python -m py_compile scripts/build_annual_quality_data.py
-      - name: Build static annual financial dataset
-        run: python scripts/build_annual_quality_data.py
-      - name: Commit financial dataset
+      - name: Configure checkpoint commit identity
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Build static annual financial dataset
+        run: python scripts/build_annual_quality_data.py
+      - name: Commit final financial dataset
+        run: |
           git add data/financial_annual_quality.json
           if git diff --cached --quiet; then
             echo "Annual financial data unchanged"
           else
-            git commit -m "Refresh static annual financial quality data"
+            git commit -m "Finalize static annual financial quality data"
             git push
           fi
