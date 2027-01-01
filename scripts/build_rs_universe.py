@@ -21,10 +21,22 @@ HEADERS = {"User-Agent": UA, "Referer": "https://gu.qq.com/"}
 PAGE_SIZE = 200
 _tls = threading.local()
 
-def get_bytes(url, timeout=12):
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+def get_bytes(url, timeout=12, retries=3):
+    """Retry transient network failures with exponential backoff."""
+    last_error = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except Exception as exc:
+            last_error = exc
+            if attempt + 1 >= retries:
+                break
+            delay = min(4.0, 0.8 * (2 ** attempt))
+            print(f"请求暂时失败，第{attempt + 1}次重试，等待{delay:.1f}s：{type(exc).__name__}", flush=True)
+            time.sleep(delay)
+    raise last_error
 
 def get_universe():
     stocks = []
