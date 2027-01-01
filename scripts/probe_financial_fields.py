@@ -66,9 +66,10 @@ def main():
                 years = sorted({report_date(r) for r in rows if report_date(r).startswith("20")})
                 keys = sorted({k for row in rows[:8] for k in row.keys()})
                 relevant = [k for k in keys if any(term in k.upper() for term in KEY_TERMS)]
+                annual_rows = [r for r in rows if report_date(r)[5:10] == "12-31"]
                 item.update({"httpStatus": status, "rowCount": len(rows),
                              "reportDates": years[:12], "fieldNames": relevant,
-                             "sampleRows": rows[:2]})
+                             "sampleRows": rows[:2], "annualRows": annual_rows[-3:]})
                 if not rows:
                     failures += 1
             except Exception as exc:
@@ -77,6 +78,39 @@ def main():
             output["tests"].append(item)
             print(json.dumps(item, ensure_ascii=False))
             time.sleep(0.35)
+    # Cross-check annual fields used by the current A implementation.
+    by_stock = {}
+    for code in STOCKS:
+        reports = {x["reportName"]: x for x in output["tests"] if x["code"] == code}
+        def annual_map(report):
+            return {str(r.get("REPORT_DATE", ""))[:4]: r
+                    for r in reports.get(report, {}).get("annualRows", [])}
+        income = annual_map("RPT_F10_FINANCE_GINCOME")
+        main = annual_map("RPT_F10_FINANCE_MAINFINADATA")
+        dupont = annual_map("RPT_F10_FINANCE_DUPONT")
+        cash = annual_map("RPT_F10_FINANCE_GCASHFLOW")
+        common = sorted(set(income) & set(main) & set(dupont) & set(cash))[-3:]
+        rows = []
+        for year in common:
+            inc, mn, dp, cf = income[year], main[year], dupont[year], cash[year]
+            deduct, parent = inc.get("DEDUCT_PARENT_NETPROFIT"), inc.get("PARENT_NETPROFIT")
+            ocf, capex = cf.get("NETCASH_OPERATE"), cf.get("CONSTRUCT_LONG_ASSET")
+            fcf = ocf - abs(capex) if isinstance(ocf, (int, float)) and isinstance(capex, (int, float)) else None
+            rows.append({
+                "year": year, "deductParentNetProfit": deduct, "parentNetProfit": parent,
+                "ROEJQ": mn.get("ROEJQ"), "ROIC": mn.get("ROIC"),
+                "ROE_Dupont": dp.get("ROE"), "equityMultiplier": dp.get("EQUITY_MULTIPLIER"),
+                "netCashOperate": ocf, "constructLongAsset": capex, "FCF": fcf,
+                "FCF_to_parentNetProfit_pct": fcf / parent * 100 if isinstance(fcf, (int, float)) and isinstance(parent, (int, float)) and parent > 0 else None,
+            })
+        growth = []
+        for idx in range(1, len(rows)):
+            prev, cur = rows[idx-1], rows[idx]
+            a, b = prev.get("deductParentNetProfit"), cur.get("deductParentNetProfit")
+            growth.append({"from": prev["year"], "to": cur["year"],
+                           "growthPct": (b / a - 1) * 100 if isinstance(a, (int, float)) and isinstance(b, (int, float)) and a > 0 else None})
+        by_stock[code] = {"annualData": rows, "consecutiveAnnualAdjustedProfitGrowth": growth}
+    output["annualCrossCheck"] = by_stock
     output["summary"] = {
         "tests": len(output["tests"]),
         "successfulNonEmpty": sum(1 for x in output["tests"] if x.get("rowCount", 0) > 0),
