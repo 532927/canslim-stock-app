@@ -94,8 +94,8 @@ def self_test():
         "commonYears": ["2023", "2024", "2025"], "returnField": "ROEJQ",
         "income": {
             "2023": {"DEDUCT_PARENT_NETPROFIT": 100, "PARENT_NETPROFIT": 100},
-            "2024": {"DEDUCT_PARENT_NETPROFIT": 125, "PARENT_NETPROFIT": 125},
-            "2025": {"DEDUCT_PARENT_NETPROFIT": 156.25, "PARENT_NETPROFIT": 156.25},
+            "2024": {"DEDUCT_PARENT_NETPROFIT": 125, "PARENT_NETPROFIT": 100},
+            "2025": {"DEDUCT_PARENT_NETPROFIT": 156.25, "PARENT_NETPROFIT": 100},
         },
         "main": {y: {"ROEJQ": 18} for y in ("2024", "2025")},
         "dupont": {y: {"EQUITY_MULTIPLIER": 1.4} for y in ("2024", "2025")},
