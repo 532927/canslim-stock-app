@@ -239,10 +239,11 @@ def main():
 
             if done and done % CHECKPOINT_EVERY == 0:
                 save_checkpoint(results, len(tasks), "in_progress")
+            # Avoid concurrent GitHub pushes while the workflow is building.
+            # Keep local checkpoints and publish the final dataset once.
             if done and done % COMMIT_EVERY == 0:
                 save_checkpoint(results, len(tasks), "in_progress")
-                commit_checkpoint()
-                print(f"Durable checkpoint pushed at {len(results)}/{len(tasks)} stocks")
+                print(f"Local checkpoint saved at {len(results)}/{len(tasks)} stocks")
 
     for code, _meta in tasks:
         results.setdefault(code, {"status": "unknown", "error": "not processed"})
