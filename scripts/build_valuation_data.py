@@ -107,6 +107,30 @@ def fetch_stock(item):
     return code, income, balance, "; ".join(errors) if errors else None
 
 
+def has_ttm_input(rows, fields):
+    dated = sorted(
+        [row for row in (rows or []) if re.match(r"^20\\d{2}-\\d{2}-\\d{2}$", str(row.get("REPORT_DATE", "")))],
+        key=lambda row: row["REPORT_DATE"], reverse=True
+    )
+    if not dated:
+        return False
+    latest = dated[0]
+    date = latest["REPORT_DATE"]
+    year, month = int(date[:4]), int(date[5:7])
+    def value(row):
+        for field in fields:
+            if finite(row.get(field)):
+                return float(row[field])
+        return None
+    if value(latest) is None:
+        return False
+    if month == 12:
+        return True
+    annual = next((row for row in dated if row["REPORT_DATE"] == f"{year-1}-12-31"), None)
+    prior = next((row for row in dated if row["REPORT_DATE"] == f"{year-1}{date[4:]}"), None)
+    return annual is not None and prior is not None and value(annual) is not None and value(prior) is not None
+
+
 def main():
     with open(DATA_PATH, "r", encoding="utf-8") as handle:
         dataset = json.load(handle)
@@ -184,15 +208,42 @@ def main():
         if isinstance(stock.get("valuationIncome"), list) and len(stock.get("valuationIncome") or []) > 0
         and isinstance(stock.get("valuationBalance"), list) and len(stock.get("valuationBalance") or []) > 0
     )
+    pe_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationIncome"), ("PARENT_NETPROFIT",)))
+    ps_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationIncome"), ("TOTAL_OPERATE_INCOME", "OPERATE_INCOME")))
+    pb_inputs = sum(1 for stock in stocks.values() if (stock.get("valuationBalance") or []) and
+        finite((stock.get("valuationBalance") or [])[0].get("TOTAL_PARENT_EQUITY")) and
+        float((stock.get("valuationBalance") or [])[0]["TOTAL_PARENT_EQUITY"]) > 0)
+    rd_inputs = sum(1 for stock in stocks.values() if any(
+        finite(row.get("RESEARCH_EXPENSE")) and
+        finite(row.get("TOTAL_OPERATE_INCOME", row.get("OPERATE_INCOME"))) and
+        float(row.get("TOTAL_OPERATE_INCOME", row.get("OPERATE_INCOME")) or 0) > 0
+        for row in (stock.get("supplementary") or {}).values()
+    ))
+    adr_inputs = sum(1 for stock in stocks.values() if (stock.get("valuationBalance") or []) and
+        finite((stock.get("valuationBalance") or [])[0].get("TOTAL_ASSETS")) and
+        float((stock.get("valuationBalance") or [])[0]["TOTAL_ASSETS"]) > 0 and
+        finite((stock.get("valuationBalance") or [])[0].get("TOTAL_LIABILITIES")))
+    def coverage(count):
+        return round(count / len(stocks) * 100, 2) if stocks else 0
     dataset["valuationCoverage"] = {
         "universeCount": len(stocks),
         "incomeAvailableCount": income_total,
-        "incomeCoveragePct": round(income_total / len(stocks) * 100, 2) if stocks else 0,
+        "incomeCoveragePct": coverage(income_total),
         "balanceAvailableCount": balance_total,
-        "balanceCoveragePct": round(balance_total / len(stocks) * 100, 2) if stocks else 0,
+        "balanceCoveragePct": coverage(balance_total),
         "completeCount": complete_total,
-        "completeCoveragePct": round(complete_total / len(stocks) * 100, 2) if stocks else 0,
+        "completeCoveragePct": coverage(complete_total),
         "partialOrUnavailableCount": len(stocks) - complete_total,
+        "peTtmInputCount": pe_inputs,
+        "peTtmInputCoveragePct": coverage(pe_inputs),
+        "psTtmInputCount": ps_inputs,
+        "psTtmInputCoveragePct": coverage(ps_inputs),
+        "pbInputCount": pb_inputs,
+        "pbInputCoveragePct": coverage(pb_inputs),
+        "rdRatioInputCount": rd_inputs,
+        "rdRatioInputCoveragePct": coverage(rd_inputs),
+        "adrInputCount": adr_inputs,
+        "adrInputCoveragePct": coverage(adr_inputs),
         "refreshedThisRun": updated,
     }
     dataset["valuationFailuresSample"] = failed[:100]
