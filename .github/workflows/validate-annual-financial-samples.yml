@@ -27,5 +27,18 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/annual_sample_validation.json
-          git diff --cached --quiet || git commit -m "Record annual financial sample validation"
-          git push
+          if git diff --cached --quiet; then
+            echo "Annual sample validation report unchanged"
+            exit 0
+          fi
+          git commit -m "Record annual financial sample validation"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main
+            if git push; then
+              exit 0
+            fi
+            sleep $((attempt * 2))
+          done
+          echo "Could not push validation report after three retries"
+          exit 1
