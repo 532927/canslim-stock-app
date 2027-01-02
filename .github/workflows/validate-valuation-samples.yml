@@ -2,10 +2,6 @@ name: Validate live valuation samples
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "scripts/validate_valuation_samples.py"
-      - ".github/workflows/validate-valuation-samples.yml"
 
 permissions:
   contents: write
