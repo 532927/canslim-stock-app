@@ -15,6 +15,17 @@ class FakePage:
 
 
 class ParserTests(unittest.TestCase):
+    def test_unit_requires_explicit_nearby_table_marker(self):
+        from scripts.probe_cninfo_financial_fields import infer_unit
+        lines = ["财务报表", "单位：人民币元", "归属于母公司股东的净利润"]
+        self.assertEqual(infer_unit(lines, 2, "parent_netprofit")[0], "元")
+        self.assertEqual(infer_unit(["利润表", "净利润 123"], 1, "parent_netprofit")[0], "unknown")
+
+    def test_unit_marker_outside_local_window_is_not_used(self):
+        from scripts.probe_cninfo_financial_fields import infer_unit
+        lines = ["单位：万元"] + ["无关内容"] * 16 + ["净利润 123"]
+        self.assertEqual(infer_unit(lines, 17, "parent_netprofit")[0], "unknown")
+
     def test_parentheses_are_negative(self):
         self.assertEqual(parse_number("(1,234.50)")["value"], -1234.5)
 
