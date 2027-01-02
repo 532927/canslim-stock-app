@@ -33,5 +33,6 @@ jobs:
             echo "Stock name mapping unchanged"
           else
             git commit -m "Build Tencent stock code name mapping"
+            git pull --rebase origin main
             git push
           fi
