@@ -823,6 +823,7 @@ function drawChart(){
  const labels=[0,Math.floor((n-1)/2),n-1];ctx.fillStyle="#91a0b7";ctx.textAlign="center";labels.forEach(i=>{const x=chartX(i);ctx.fillText(shown[i].date.slice(0,7),x,h-5)});
  $("zoomLabel").textContent="第 "+(start+1)+"–"+(start+n)+" 根 / 共 "+bars.length+" 根";
  chartViews[period]={start:viewStart,count:viewCount};
+ updateOhlcInfo();
 }
 
 const indexQuoteDefs=[{code:"000001",name:"上证指数",ths:"1A0001"},{code:"000300",name:"沪深300",ths:"1A000300"},{code:"000905",name:"中证500",ths:"1A000905"}];
