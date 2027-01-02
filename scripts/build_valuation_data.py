@@ -217,8 +217,21 @@ def should_refresh_valuation(stock, now=None):
 
 
 def save_dataset_atomic(dataset):
-    dataset.pop("valuationProgress", None)
-    save_dataset_atomic(dataset)
+    directory = os.path.dirname(DATA_PATH) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary_path = tempfile.mkstemp(prefix=".financial-valuation-", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(dataset, handle, ensure_ascii=False, separators=(",", ":"))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, DATA_PATH)
+    except Exception:
+        try:
+            os.unlink(temporary_path)
+        except OSError:
+            pass
+        raise
 
 
 def main():
