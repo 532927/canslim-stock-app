@@ -159,7 +159,11 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
             for word in header["words"]
             for match in year_re.finditer(word["text"])
         ]
-        if len(matches) >= 2 and any(year == report_year for year, _ in matches):
+        years = [year for year, _ in matches]
+        # Repeated year tokens often come from adjacent/overlaid tables or
+        # multi-column statements; their x positions are not a safe year map.
+        if (len(matches) >= 2 and len(set(years)) == len(years)
+                and years.count(report_year) == 1):
             headers.append((header["y"], matches))
     if not headers:
         return None, [], row["text"], "unmapped_no_matching_year_header"
@@ -317,6 +321,7 @@ def main():
     result["warnings"] = [
         "Row-local numeric candidates are mapped only when a nearby multi-year header contains the requested report year; mapped values remain candidates until independently reconciled.",
         "Year mapping assumes the PDF text extraction preserves the table column order; layout/column validation is still required.",
+        "Header rows with repeated year tokens are rejected as ambiguous rather than mapped by nearest x coordinate.",
         "A table's first numeric token may be a prior-year comparator; verify year headers before use.",
         "ROIC is never substituted with ROE; absent ROIC remains unknown.",
         "Bank/financial-company cash flow and capital expenditure are not assumed comparable to industrial issuers.",
