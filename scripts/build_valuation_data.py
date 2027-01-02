@@ -4,6 +4,7 @@ import concurrent.futures
 import json
 import os
 import re
+import subprocess
 import tempfile
 import time
 import urllib.parse
@@ -234,6 +235,25 @@ def save_dataset_atomic(dataset):
         raise
 
 
+def commit_valuation_checkpoint():
+    subprocess.run(["git", "add", DATA_PATH], check=True)
+    changed = subprocess.run(["git", "diff", "--cached", "--quiet"])
+    if changed.returncode == 0:
+        return
+    subprocess.run(["git", "commit", "-m", "Checkpoint quarterly valuation data build"], check=True)
+    for attempt in range(1, 4):
+        subprocess.run(["git", "fetch", "origin", "main"], check=True)
+        rebase = subprocess.run(["git", "rebase", "origin/main"])
+        if rebase.returncode != 0:
+            subprocess.run(["git", "rebase", "--abort"], check=False)
+            raise RuntimeError("Valuation checkpoint rebase conflict; refusing to overwrite newer data")
+        pushed = subprocess.run(["git", "push", "origin", "HEAD:main"])
+        if pushed.returncode == 0:
+            return
+        print(f"Valuation checkpoint push attempt {attempt}/3 failed; retrying", flush=True)
+    raise RuntimeError("Could not push valuation checkpoint after 3 attempts")
+
+
 def main():
     with open(DATA_PATH, "r", encoding="utf-8") as handle:
         dataset = json.load(handle)
@@ -314,6 +334,8 @@ def main():
                     "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
                 }
                 save_dataset_atomic(dataset)
+                if done % 250 == 0:
+                    commit_valuation_checkpoint()
                 print(f"Valuation data progress {done}/{len(tasks)}; usable={updated}; unavailable={len(failed)}; checkpoint saved", flush=True)
 
     dataset["schemaVersion"] = max(int(dataset.get("schemaVersion") or 0), 3)
