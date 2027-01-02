@@ -84,6 +84,9 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <div class="metric" style="margin-top:10px"><span class="muted">财报数据状态</span><b id="individualFinancialStatus">等待选择股票</b><span class="muted" id="individualFinancialSource">数据源、报告期和核验状态将在读取后显示。</span></div>
 <div class="industry-compare-tools"><label for="financialIndustryAverage">对比行业（申万二级）</label><select id="financialIndustryAverage" aria-label="选择申万二级行业平均值" onchange="renderIndividualFinancialReport(currentCode)"><option value="">读取个股后自动匹配</option></select><span class="muted" id="financialIndustryCompareStatus">默认使用个股所属申万二级行业</span></div><div id="individualFinancialTable" style="overflow-x:auto;margin-top:10px"><p class="notice">选择股票后显示年度扣非净利润、归母净利润、ROE、ROIC、经营现金流、资本开支、FCF及权益乘数。</p></div>
 <p class="notice" id="individualFinancialNote">注意：当前先接入年度数据底表；季度报告、公告原文链接及逐字段官方年报交叉核验仍在建设中。缺失字段显示“未知”，不会自动补值。</p>
+<div class="metric" style="margin-top:12px"><span class="muted">估值指标 · TTM / 最新报告期</span><b id="valuationStatus">等待估值数据底表</b><span class="muted" id="valuationSource">PE、PS按最近四个季度计算；PB按最新一期归母净资产计算。</span></div>
+<div id="valuationTable" style="overflow-x:auto;margin-top:10px"><p class="notice">估值数据准备中。行业均值按申万二级行业等权计算，显示有效样本数。</p></div>
+<p class="notice" id="valuationNote">PEG=PE（TTM）÷最新完整年报扣非归母净利润同比增长率（百分数）；不使用预测增长。亏损、负基期或缺失数据不计算。估值指标仅用于数据比较，不构成投资建议。</p>
 </section>
 
 <section class="panel" id="nsPanel">
@@ -822,9 +825,9 @@ async function getTencentQuotes(codes){
 }
 async function getEastmoneyQuotes(codes){
  const secids=codes.map(c=>(indexQuoteDefs.some(x=>x.code===c)?"1":marketId(c))+"."+c).join(",");
- const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f2,f3,f4,f5,f6,f12,f13,f14,f17,f18&secids="+secids;
+ const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f2,f3,f4,f5,f6,f12,f13,f14,f17,f18,f20,f23,f115&secids="+secids;
  const r=await fetchThroughFreeProxy(url,15000),j=await r.json(),rows=j?.data?.diff||[];const out={};
- rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18)}});return out;
+ rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18),totalMarketCap:Number(x.f20),pbReported:Number(x.f23),peTtmReported:Number(x.f115)}});return out;
 }
 function unwrapThs(raw){const i=raw.indexOf("("),j=raw.lastIndexOf(")");if(i>=0&&j>i){try{return JSON.parse(raw.slice(i+1,j))}catch(e){}}try{return JSON.parse(raw)}catch(e){return null}}
 async function getThsOne(code){
@@ -934,6 +937,72 @@ function industryAvgDisplay(avg,key,kind="percent"){
  const value=avg?.[key],count=avg?.counts?.[key]||0;
  return value===null||value===undefined?"未知":financialReportCell(value,kind)+"（n="+count+"）";
 }
+
+function valuationFlowTTM(rows,field){
+ const dated=(Array.isArray(rows)?rows:[]).filter(row=>/^20\d{2}-\d{2}-\d{2}/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
+ if(!dated.length)return null;
+ const latest=dated[0],date=String(latest.REPORT_DATE).slice(0,10),year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
+ const current=financialNumber(latest,[field]);if(current===null)return null;
+ if(month===12)return current;
+ const previousAnnual=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+"-12-31");
+ const priorYtd=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+date.slice(4));
+ const base=financialNumber(previousAnnual,[field]),prior=financialNumber(priorYtd,[field]);
+ return base!==null&&prior!==null?base+current-prior:null;
+}
+function calculateValuationMetrics(stock,marketCap){
+ if(!stock||!Number.isFinite(marketCap)||marketCap<=0||stock.valuationDataVersion!==1)return {pe:null,ps:null,pb:null,peg:null,period:"未知",growth:null};
+ const ttmProfit=valuationFlowTTM(stock.valuationIncome,"PARENT_NETPROFIT");
+ const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"OPERATE_INCOME");
+ const balance=(stock.valuationBalance||[]).slice().sort((a,b)=>String(b.REPORT_DATE||"").localeCompare(String(a.REPORT_DATE||"")))[0]||{};
+ const parentEquity=financialNumber(balance,["TOTAL_PARENT_EQUITY"]);
+ const annual=Object.entries(stock.income||{}).filter(([year,row])=>/^20\d{2}$/.test(year)&&String(row.REPORT_DATE||"").endsWith("12-31")).sort((a,b)=>Number(b[0])-Number(a[0]));
+ let growth=null;
+ if(annual.length>=2){
+  const current=financialNumber(annual[0][1],["DEDUCT_PARENT_NETPROFIT"]),previous=financialNumber(annual[1][1],["DEDUCT_PARENT_NETPROFIT"]);
+  if(current!==null&&previous!==null&&current>0&&previous>0)growth=(current/previous-1)*100;
+ }
+ const pe=ttmProfit!==null&&ttmProfit>0?marketCap/ttmProfit:null;
+ return {pe,ps:ttmRevenue!==null&&ttmRevenue>0?marketCap/ttmRevenue:null,pb:parentEquity!==null&&parentEquity>0?marketCap/parentEquity:null,peg:pe!==null&&growth!==null&&growth>0?pe/growth:null,growth,period:String(balance.REPORT_DATE||"未知").slice(0,10),ttmProfit,ttmRevenue,parentEquity};
+}
+let valuationQuoteCache={savedAt:0,quotes:{}};
+async function fetchValuationQuotes(codes){
+ const unique=[...new Set(codes)].filter(code=>/^\d{6}$/.test(code)&&!/^92/.test(code));
+ if(!unique.length)return {};
+ if(Date.now()-valuationQuoteCache.savedAt<180000&&unique.every(code=>valuationQuoteCache.quotes[code]))return Object.fromEntries(unique.map(code=>[code,valuationQuoteCache.quotes[code]]));
+ const out={};
+ for(let i=0;i<unique.length;i+=80)Object.assign(out,await getEastmoneyQuotes(unique.slice(i,i+80)));
+ valuationQuoteCache={savedAt:Date.now(),quotes:{...valuationQuoteCache.quotes,...out}};
+ return out;
+}
+async function renderValuationComparison(dataset,stock,stockKey,industryName){
+ const target=$("valuationTable"),status=$("valuationStatus"),source=$("valuationSource");
+ if(!target||!status)return;
+ if(stock.valuationDataVersion!==1||!Array.isArray(stock.valuationIncome)||!Array.isArray(stock.valuationBalance)){
+  status.textContent="估值数据尚未生成";
+  target.innerHTML='<p class="notice">季度利润表与最新资产负债表的静态数据正在补建；底表更新前不展示估算值。</p>';
+  return;
+ }
+ status.textContent="正在计算个股与申万二级行业均值…";
+ try{
+  const peers=Object.entries(dataset.stocks||{}).filter(([key,peer])=>key!==stockKey&&String(peer.industry?.l2||"")===industryName&&peer.valuationDataVersion===1&&Array.isArray(peer.valuationIncome)&&Array.isArray(peer.valuationBalance)&&!key.endsWith(".BJ"));
+  const quoteMap=await fetchValuationQuotes([stockKey.slice(0,6),...peers.map(([key])=>key.slice(0,6))]);
+  const own=calculateValuationMetrics(stock,Number(quoteMap[stockKey.slice(0,6)]?.totalMarketCap));
+  const keys=["pe","ps","pb","peg"],labels=["PE（TTM）","PS（TTM）","PB（最新报告期）","PEG（年报扣非利润增长）"];
+  const sums=Object.fromEntries(keys.map(key=>[key,0])),counts=Object.fromEntries(keys.map(key=>[key,0]));
+  peers.forEach(([key,peer])=>{
+   const metrics=calculateValuationMetrics(peer,Number(quoteMap[key.slice(0,6)]?.totalMarketCap));
+   keys.forEach(k=>{if(Number.isFinite(metrics[k])&&metrics[k]>0){sums[k]+=metrics[k];counts[k]++;}});
+  });
+  const averages=Object.fromEntries(keys.map(k=>[k,counts[k]?sums[k]/counts[k]:null]));
+  const cells=keys.map((key,i)=>'<tr><td style="padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(own[key],"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(averages[key],"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+counts[key]+'</td></tr>').join("");
+  target.innerHTML='<table style="border-collapse:collapse;min-width:540px;width:100%;font-size:12px"><thead><tr><th style="text-align:left;padding:9px 7px;border-bottom:1px solid #344762">指标</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">个股</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">申万二级行业均值</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">样本数 n</th></tr></thead><tbody>'+cells+'</tbody></table><p class="industry-compare-note">行业："+industryName+"；同行财务样本 "+peers.length+" 家（排除当前个股及北交所未验证行情代码）。各指标只统计正值且数据齐全的公司，采用个股估值倍数简单算术平均；亏损公司的PE不纳入均值。</p>';
+  status.textContent="估值计算完成 · 各指标有效样本独立统计";
+  source.textContent="行情总市值来源：东方财富公开行情 f20；财报来源：季度利润表与最新资产负债表。行情读取时间："+new Date().toLocaleString("zh-CN");
+ }catch(error){
+  status.textContent="估值数据读取失败";
+  target.innerHTML='<p class="notice">'+String(error.message||error).replace(/[<>]/g,"")+'；本次不展示不完整的估值均值。</p>';
+ }
+}
 async function renderIndividualFinancialReport(code){
  code=String(code||$("individualFinancialCode")?.value||currentCode||"").trim();
  if(!/^\d{6}$/.test(code)){
@@ -997,6 +1066,7 @@ async function renderIndividualFinancialReport(code){
   }).join("")+'</tbody></table><p class="industry-compare-note">对照行业：'+comparisonIndustry+'（申万二级）。'+peerCoverageNote+' 行业均值按相同年度、相同申万二级分类的完整数据公司等权计算，并排除正在查看的个股，避免个股自身拉高或拉低行业均值。每项指标单独统计有效样本数 n；缺失字段不按0填充。金额类指标不计算简单行业均值。</p>';
   const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","capex","em"].filter(k=>r[k]===null).length,0);
   $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；申万二级行业均值按完整状态样本等权计算；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入；NPCC=经营活动现金流净额÷归母净利润。行业均值仅纳入数据状态完整且申万二级归属一致的公司，按每项指标有效样本独立等权平均。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
+  await renderValuationComparison(dataset,stock,code+suffix,comparisonIndustry);
  }catch(e){
   $("individualFinancialStatus").textContent="读取失败 · "+(e.message||"未知错误");
   $("individualFinancialSource").textContent="未取得可展示的可靠年度数据。";
