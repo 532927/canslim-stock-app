@@ -194,7 +194,7 @@ def main():
                 with fitz.open(stream=raw, filetype="pdf") as doc:
                     item["pageCount"] = doc.page_count
                     item["textChars"] = sum(len(p.get_text("text")) for p in doc)
-                    item["fields"] = {key: extract_candidates(doc, key, terms)
+                    item["fields"] = {key: extract_candidates(doc, key, terms, int(year))
                                       for key, terms in LABELS.items()}
                 item["fieldHits"] = {key: len(hits) for key, hits in item["fields"].items()}
                 item["numericHitCounts"] = {
