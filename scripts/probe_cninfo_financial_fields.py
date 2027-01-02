@@ -278,6 +278,15 @@ def classify_statement_scope(page_text):
 
 
 
+def production_eligibility(mapped, statement_scope):
+    """Only mapped values explicitly sourced from consolidated statements qualify."""
+    eligible = bool(mapped and statement_scope == "consolidated")
+    return eligible, (
+        "consolidated_statement_and_year_mapped"
+        if eligible else "requires_consolidated_scope_and_year_mapping"
+    )
+
+
 def validate_coordinate_candidate(mapped, row_text, field=None):
     """Reject values unsupported by the label window or implausible for the metric."""
     if mapped is None:
@@ -350,12 +359,8 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                     "context": context[:1800], "statementScope": scope,
                     # A numeric match is only a candidate. Production use requires
                     # explicit consolidated-statement evidence on the same page.
-                    "productionEligible": bool(mapped and scope == "consolidated"),
-                    "productionEligibilityReason": (
-                        "consolidated_statement_and_year_mapped"
-                        if mapped and scope == "consolidated"
-                        else "requires_consolidated_scope_and_year_mapping"
-                    ),
+                    "productionEligible": production_eligibility(mapped, scope)[0],
+                    "productionEligibilityReason": production_eligibility(mapped, scope)[1],
                     "candidateStatus": "coordinate_year_candidate" if mapped else (
                         "numeric_candidates_found" if numbers else "label_only"),
                 })
