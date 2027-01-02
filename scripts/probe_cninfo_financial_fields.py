@@ -217,7 +217,8 @@ def main():
         for key in LABELS
     }
     result["warnings"] = [
-        "Row-local numeric candidates are mapped only when a nearby multi-year header contains the requested report year; mapped values remain candidates until independently reconciled.",\n        "Year mapping assumes the PDF text extraction preserves the table column order; layout/column validation is still required.",
+        "Row-local numeric candidates are mapped only when a nearby multi-year header contains the requested report year; mapped values remain candidates until independently reconciled.",
+        "Year mapping assumes the PDF text extraction preserves the table column order; layout/column validation is still required.",
         "A table's first numeric token may be a prior-year comparator; verify year headers before use.",
         "ROIC is never substituted with ROE; absent ROIC remains unknown.",
         "Bank/financial-company cash flow and capital expenditure are not assumed comparable to industrial issuers.",
