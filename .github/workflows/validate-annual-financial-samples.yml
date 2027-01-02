@@ -1,0 +1,31 @@
+name: Validate annual financial sample data
+
+on:
+  push:
+    paths:
+      - "data/financial_annual_quality.json"
+      - "scripts/validate_financial_annual_samples.py"
+      - ".github/workflows/validate-annual-financial-samples.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: annual-financial-sample-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate annual sample fields and period alignment
+        run: python scripts/validate_financial_annual_samples.py
+      - name: Commit validation report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/annual_sample_validation.json
+          git diff --cached --quiet || git commit -m "Record annual financial sample validation"
+          git push
