@@ -22,6 +22,16 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(classify_statement_scope("合并现金流量表\n母公司现金流量表"), "mixed_or_ambiguous")
         self.assertEqual(classify_statement_scope("经营活动产生的现金流量净额"), "unknown")
 
+    def test_production_eligibility_requires_mapped_consolidated_scope(self):
+        from scripts.probe_cninfo_financial_fields import production_eligibility
+        self.assertEqual(
+            production_eligibility({"value": 100, "raw": "100"}, "consolidated"),
+            (True, "consolidated_statement_and_year_mapped"),
+        )
+        self.assertFalse(production_eligibility({"value": 100}, "parent_only")[0])
+        self.assertFalse(production_eligibility({"value": 100}, "unknown")[0])
+        self.assertFalse(production_eligibility(None, "consolidated")[0])
+
     def test_coordinate_candidate_must_exist_in_label_window(self):
         from scripts.probe_cninfo_financial_fields import validate_coordinate_candidate
         wrong = {"value": 49.37, "raw": "49.37"}
