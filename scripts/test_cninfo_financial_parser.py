@@ -15,6 +15,13 @@ class FakePage:
 
 
 class ParserTests(unittest.TestCase):
+    def test_statement_scope_is_conservative(self):
+        from scripts.probe_cninfo_financial_fields import classify_statement_scope
+        self.assertEqual(classify_statement_scope("合并现金流量表\n经营活动产生的现金流量净额"), "consolidated")
+        self.assertEqual(classify_statement_scope("母公司现金流量表\n经营活动产生的现金流量净额"), "parent_only")
+        self.assertEqual(classify_statement_scope("合并现金流量表\n母公司现金流量表"), "mixed_or_ambiguous")
+        self.assertEqual(classify_statement_scope("经营活动产生的现金流量净额"), "unknown")
+
     def test_unit_requires_explicit_nearby_table_marker(self):
         from scripts.probe_cninfo_financial_fields import infer_unit
         lines = ["财务报表", "单位：人民币元", "归属于母公司股东的净利润"]
