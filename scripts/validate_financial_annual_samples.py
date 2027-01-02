@@ -2,6 +2,7 @@
 """Validate selected annual financial rows against published FY2025 figures."""
 import json
 import math
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -95,17 +96,20 @@ def main():
             if field == "name":
                 continue
             checks[field] = close(field_map.get(field), expected_value)
+        industry = stock.get("industry") or {}
+        industry_text = " ".join(str(industry.get(k, "")) for k in ("l2", "l3"))
+        financial_sector = bool(re.search(r"银行|保险|证券", industry_text))
         fcf = None
         fcf_ratio = None
         npcc = None
         parent_profit = tables["income"].get("PARENT_NETPROFIT")
         ocf = tables["cashflow"].get("NETCASH_OPERATE")
         capex = tables["cashflow"].get("CONSTRUCT_LONG_ASSET")
-        if finite(ocf) and finite(capex):
+        if not financial_sector and finite(ocf) and finite(capex):
             fcf = float(ocf) - abs(float(capex))
-        if fcf is not None and finite(parent_profit) and float(parent_profit) > 0:
+        if not financial_sector and fcf is not None and finite(parent_profit) and float(parent_profit) > 0:
             fcf_ratio = fcf / float(parent_profit) * 100
-        if finite(ocf) and finite(parent_profit) and float(parent_profit) > 0:
+        if not financial_sector and finite(ocf) and finite(parent_profit) and float(parent_profit) > 0:
             npcc = float(ocf) / float(parent_profit) * 100
         failed_checks = [key for key, ok in checks.items() if not ok]
         if failed_checks:
@@ -114,6 +118,7 @@ def main():
             "name": expected["name"],
             "status": "pass" if not failed_checks else "fail",
             "checks": checks,
+            "cashFlowMetricApplicability": "not_comparable_financial_sector" if financial_sector else "comparable",
             "derived2025": {
                 "FCF_RMB": fcf,
                 "FCF_to_parent_net_profit_pct": fcf_ratio,
