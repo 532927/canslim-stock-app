@@ -889,7 +889,7 @@ async function renderIndividualFinancialReport(code){
  $("individualFinancialTable").innerHTML='<p class="notice">正在读取静态财报底表…</p>';
  try{
   const dataset=await loadAnnualQualityDataset();
-  const suffix=/^(5|6|9)/.test(code)?".SH":".SZ";
+  const suffix=/^(4|8|92)/.test(code)?".BJ":/^(5|6|9)/.test(code)?".SH":".SZ";
   const stock=dataset.stocks?.[code+suffix];
   if(!stock)throw new Error("底表中没有该股票记录");
   const years=(stock.commonYears||Object.keys(stock.income||{})).slice().sort();
