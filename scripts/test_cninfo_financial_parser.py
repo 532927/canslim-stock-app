@@ -4,10 +4,13 @@ from scripts.probe_cninfo_financial_fields import extract_candidates, parse_numb
 
 
 class FakePage:
-    def __init__(self, text):
+    def __init__(self, text, words=None):
         self.text = text
+        self.words = words or []
 
     def get_text(self, mode):
+        if mode == "words":
+            return self.words
         return self.text
 
 
@@ -15,15 +18,42 @@ class ParserTests(unittest.TestCase):
     def test_parentheses_are_negative(self):
         self.assertEqual(parse_number("(1,234.50)")["value"], -1234.5)
 
-    def test_maps_current_year_column(self):
-        doc = [FakePage("主要会计数据和财务指标\n2025年 2024年 2023年\n归属于母公司股东的净利润\n100 90 80")]
-        hits = extract_candidates(doc, "parent_netprofit", ["归属于母公司股东的净利润"], 2025)
-        self.assertEqual(hits[0]["yearMappedCandidate"]["value"], 100)
+    def test_coordinate_maps_current_year_column(self):
+        words = [
+            (100, 10, 130, 20, "2025年", 0, 0, 0),
+            (200, 10, 230, 20, "2024年", 0, 0, 0),
+            (300, 10, 330, 20, "2023年", 0, 0, 0),
+            (20, 30, 160, 40, "归属于母公司股东的净利润", 0, 0, 0),
+            (100, 30, 130, 40, "100", 0, 0, 0),
+            (200, 30, 230, 40, "90", 0, 0, 0),
+            (300, 30, 330, 40, "80", 0, 0, 0),
+        ]
+        # Put the value row on a separate baseline; label is left of numeric columns.
+        words[3] = (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0)
+        words[4] = (100, 30, 130, 40, "100", 0, 0, 0)
+        page = FakePage("归属于母公司股东的净利润\\n100 90 80", words)
+        mapped, years, _, status = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping(page, "归属于母公司股东的净利润", 2025)
+        self.assertEqual(mapped["value"], 100)
+        self.assertEqual(status, "coordinate_column_candidate")
 
-    def test_maps_comparison_year_column(self):
-        doc = [FakePage("主要会计数据和财务指标\n2025年 2024年 2023年\n归属于母公司股东的净利润\n100 90 80")]
-        hits = extract_candidates(doc, "parent_netprofit", ["归属于母公司股东的净利润"], 2024)
-        self.assertEqual(hits[0]["yearMappedCandidate"]["value"], 90)
+    def test_year_header_and_values_on_different_rows(self):
+        words = [
+            (100, 10, 130, 20, "2025年", 0, 0, 0), (200, 10, 230, 20, "2024年", 0, 0, 0),
+            (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0),
+            (100, 30, 130, 40, "100", 0, 0, 0), (200, 30, 230, 40, "90", 0, 0, 0),
+        ]
+        page = FakePage("归属于母公司股东的净利润\\n100 90", words)
+        mapped, _, _, _ = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping(page, "归属于母公司股东的净利润", 2024)
+        self.assertEqual(mapped["value"], 90)
+
+    def test_no_coordinate_alignment_means_unknown(self):
+        words = [(100, 10, 130, 20, "2025年", 0, 0, 0), (200, 10, 230, 20, "2024年", 0, 0, 0),
+                 (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0),
+                 (400, 30, 430, 40, "100", 0, 0, 0)]
+        page = FakePage("归属于母公司股东的净利润\\n100", words)
+        mapped, _, _, status = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping(page, "归属于母公司股东的净利润", 2025)
+        self.assertIsNone(mapped)
+        self.assertEqual(status, "unmapped_no_coordinate_aligned_year")
 
     def test_no_year_header_means_unmapped(self):
         doc = [FakePage("归属于母公司股东的净利润\n100 90 80")]
