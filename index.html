@@ -1039,7 +1039,7 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
   const keys=["pe","ps","pb","peg","fcfYield","dividendYield","fcfCoverage","evEbitda"],labels=["PE（TTM）","PS（TTM）","PB（最新报告期）","PEG（年报扣非利润增长）","FCF Yield（TTM）","股息率（近12个月已实施）","FCF Coverage（TTM）","EV/EBITDA（TTM）"];
   const sums=Object.fromEntries(keys.map(key=>[key,0])),counts=Object.fromEntries(keys.map(key=>[key,0]));
   peers.forEach(({metrics})=>{
-   keys.forEach(k=>{if(Number.isFinite(metrics[k])&&metrics[k]>0){sums[k]+=metrics[k];counts[k]++;}});
+   keys.forEach(k=>{if(Number.isFinite(metrics[k])&&(["pe","ps","pb","peg","evEbitda"].includes(k)?metrics[k]>0:true)){sums[k]+=metrics[k];counts[k]++;}});
   });
   const averages=Object.fromEntries(keys.map(k=>[k,counts[k]?sums[k]/counts[k]:null]));
   const cells=keys.map((key,i)=>{const kind=["fcfYield","dividendYield"].includes(key)?"percent":"ratio";return '<tr><td style="padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(own[key],kind)+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(averages[key],kind)+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+counts[key]+'</td></tr>';}).join("");
