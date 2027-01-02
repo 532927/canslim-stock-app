@@ -263,7 +263,17 @@ def commit_checkpoint():
     if changed.returncode == 0:
         return
     subprocess.run(["git", "commit", "-m", "Checkpoint annual financial data build"], cwd=ROOT, check=True)
-    subprocess.run(["git", "push"], cwd=ROOT, check=True)
+    for attempt in range(1, 4):
+        subprocess.run(["git", "fetch", "origin", "main"], cwd=ROOT, check=True)
+        rebase = subprocess.run(["git", "rebase", "origin/main"], cwd=ROOT)
+        if rebase.returncode != 0:
+            subprocess.run(["git", "rebase", "--abort"], cwd=ROOT, check=False)
+            raise RuntimeError("Checkpoint rebase conflicted with a newer remote financial dataset; refusing to overwrite it")
+        pushed = subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=ROOT)
+        if pushed.returncode == 0:
+            return
+        print(f"Checkpoint push attempt {attempt}/3 failed; refetched main and will retry", flush=True)
+    raise RuntimeError("Could not push annual financial checkpoint after 3 fetch/rebase retries")
 
 
 def main():
