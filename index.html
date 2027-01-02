@@ -936,7 +936,7 @@ async function renderIndividualFinancialReport(code){
   $("individualFinancialStatus").textContent=status==="complete"?"接口字段完整 · 官方报告仍待逐项复核":status==="partial"?"部分字段缺失 · 不可视为完整财报":"数据未知或接口采集失败";
   $("individualFinancialSource").textContent="股票："+code+" · 数据集生成："+String(dataset.generatedAt||"未知")+" · 来源：东方财富财务报表接口（非交易所原始报告核验结果）";
   const headers=["报告年度","扣非归母净利","归母净利润","ROE","ROIC","经营现金流","NCFPS（元/股）","资产负债率","研发费用率"];
-  if(retailCompany)headers.push("SSS同店销售同比");
+  if(retailCompany)headers.push("SSS增长率（同比，%）");
   headers.push("资本开支","计算FCF","权益乘数");
   $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+headers.map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>{
    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),financialReportCell(r.roic,"percent"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),financialReportCell(r.rdRatio,"percent")];
@@ -945,7 +945,7 @@ async function renderIndividualFinancialReport(code){
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
   }).join("")+'</tbody></table>';
   const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","capex","em"].filter(k=>r[k]===null).length,0);
-  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入。"+(retailCompany?"SSS=可比门店同店销售额同比增长，仅从独立披露数据集读取，并要求保留公司公告/年报来源链接、报告期及可比门店范围；未披露显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
+  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；仅从独立披露数据集读取，并要求保留公司公告/年报来源链接、报告期及可比门店范围；未披露显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
  }catch(e){
   $("individualFinancialStatus").textContent="读取失败 · "+(e.message||"未知错误");
   $("individualFinancialSource").textContent="未取得可展示的可靠年度数据。";
