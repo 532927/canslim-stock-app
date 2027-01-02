@@ -216,6 +216,11 @@ def should_refresh_valuation(stock, now=None):
     return (now - refreshed).total_seconds() >= retry_days * 86400
 
 
+def save_dataset_atomic(dataset):
+    dataset.pop("valuationProgress", None)
+    save_dataset_atomic(dataset)
+
+
 def main():
     with open(DATA_PATH, "r", encoding="utf-8") as handle:
         dataset = json.load(handle)
@@ -290,7 +295,13 @@ def main():
                 stock["valuationDataStatus"] = "income_unavailable"
                 failed.append({"code": code, "error": error or "income statement unavailable"})
             if done % 50 == 0 or done == len(tasks):
-                print(f"Valuation data progress {done}/{len(tasks)}; usable={updated}; unavailable={len(failed)}", flush=True)
+                dataset["valuationProgress"] = {
+                    "completed": done, "scheduled": len(tasks), "usableIncome": updated,
+                    "unavailable": len(failed),
+                    "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+                }
+                save_dataset_atomic(dataset)
+                print(f"Valuation data progress {done}/{len(tasks)}; usable={updated}; unavailable={len(failed)}; checkpoint saved", flush=True)
 
     dataset["schemaVersion"] = max(int(dataset.get("schemaVersion") or 0), 3)
     dataset["valuationGeneratedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
