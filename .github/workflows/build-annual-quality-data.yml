@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "scripts/build_annual_quality_data.py"
+      - "scripts/build_valuation_data.py"
       - ".github/workflows/build-annual-quality-data.yml"
   workflow_dispatch:
   schedule:
@@ -31,6 +32,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Build static annual financial dataset
         run: python scripts/build_annual_quality_data.py
+      - name: Build incremental quarterly valuation data
+        run: python scripts/build_valuation_data.py
       - name: Commit final financial dataset
         run: |
           git add data/financial_annual_quality.json

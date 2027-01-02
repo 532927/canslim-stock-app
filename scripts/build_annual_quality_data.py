@@ -267,9 +267,6 @@ def main():
                     if code in universe and value.get("status") == "complete"
                     and isinstance(value.get("supplementary"), dict)
                     and isinstance(value.get("supplementaryStatus"), dict)
-                    and value.get("valuationDataVersion") == 1
-                    and isinstance(value.get("valuationIncome"), list)
-                    and isinstance(value.get("valuationBalance"), list)
                 }
                 print(f"Resuming from checkpoint: {len(results)} complete stocks retained")
         except Exception as exc:
