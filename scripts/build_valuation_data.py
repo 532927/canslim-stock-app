@@ -75,7 +75,7 @@ def fetch_rows(secucode, report_name):
                 {**{field: (float(row[field]) if finite(row.get(field)) else None) for field in (
                     INCOME_FIELDS if report_name.endswith(("GINCOME", "BINCOME", "IINCOME", "SINCOME")) else BALANCE_FIELDS
                 )}, "REPORT_DATE": report_date}
-                for report_date, row in list(unique.items())[:8]
+                for report_date, row in list(unique.items())[:16]
             ]
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
