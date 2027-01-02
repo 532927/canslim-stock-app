@@ -287,6 +287,22 @@ def main():
     )
     cashflow_total = sum(1 for stock in stocks.values() if isinstance(stock.get("valuationCashflow"), list) and len(stock.get("valuationCashflow") or []) > 0)
     dividend_total = sum(1 for stock in stocks.values() if isinstance(stock.get("dividendEvents"), list) and stock.get("dividendEventsStatus") == "available")
+    fcf_ttm_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationCashflow"), ("NETCASH_OPERATE",)) and has_ttm_input(stock.get("valuationCashflow"), ("CONSTRUCT_LONG_ASSET",)))
+    fcf_coverage_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationCashflow"), ("NETCASH_OPERATE",)) and has_ttm_input(stock.get("valuationCashflow"), ("CONSTRUCT_LONG_ASSET",)) and stock.get("dividendEventsStatus") == "available")
+    ev_ebitda_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationIncome"), ("EBITDA",)) and (stock.get("valuationBalance") or []) and finite((stock.get("valuationBalance") or [])[0].get("TOTAL_INTEREST_BEARING_DEBT")) and finite((stock.get("valuationBalance") or [])[0].get("MONETARYFUNDS")))
+    roe_inputs = sum(1 for stock in stocks.values() if any(finite(row.get("ROEJQ")) for row in (stock.get("main") or {}).values()))
+    roic_inputs = sum(1 for stock in stocks.values() if any(finite(row.get("ROIC")) for row in (stock.get("main") or {}).values()))
+    fcf_annual_inputs = sum(1 for stock in stocks.values() if any(
+        finite((stock.get("cashflow") or {}).get(year, {}).get("NETCASH_OPERATE")) and
+        finite((stock.get("cashflow") or {}).get(year, {}).get("CONSTRUCT_LONG_ASSET"))
+        for year in (stock.get("commonYears") or [])
+    ))
+    ncfps_annual_inputs = sum(1 for stock in stocks.values() if any(
+        finite((stock.get("cashflow") or {}).get(year, {}).get("NETCASH_OPERATE")) and
+        finite((stock.get("supplementary") or {}).get(year, {}).get("SHARE_CAPITAL")) and
+        float((stock.get("supplementary") or {}).get(year, {}).get("SHARE_CAPITAL") or 0) > 0
+        for year in (stock.get("commonYears") or [])
+    ))
     pe_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationIncome"), ("PARENT_NETPROFIT",)))
     ps_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationIncome"), ("TOTAL_OPERATE_INCOME", "OPERATE_INCOME")))
     pb_inputs = sum(1 for stock in stocks.values() if (stock.get("valuationBalance") or []) and
@@ -325,6 +341,20 @@ def main():
         "cashflowCoveragePct": coverage(cashflow_total),
         "dividendEventsAvailableCount": dividend_total,
         "dividendEventsCoveragePct": coverage(dividend_total),
+        "fcfTtmInputCount": fcf_ttm_inputs,
+        "fcfTtmInputCoveragePct": coverage(fcf_ttm_inputs),
+        "fcfCoverageInputCount": fcf_coverage_inputs,
+        "fcfCoverageInputCoveragePct": coverage(fcf_coverage_inputs),
+        "evEbitdaInputCount": ev_ebitda_inputs,
+        "evEbitdaInputCoveragePct": coverage(ev_ebitda_inputs),
+        "roeInputCount": roe_inputs,
+        "roeInputCoveragePct": coverage(roe_inputs),
+        "roicInputCount": roic_inputs,
+        "roicInputCoveragePct": coverage(roic_inputs),
+        "fcfAnnualInputCount": fcf_annual_inputs,
+        "fcfAnnualInputCoveragePct": coverage(fcf_annual_inputs),
+        "ncfpsAnnualInputCount": ncfps_annual_inputs,
+        "ncfpsAnnualInputCoveragePct": coverage(ncfps_annual_inputs),
         "partialOrUnavailableCount": len(stocks) - complete_total,
         "peTtmInputCount": pe_inputs,
         "peTtmInputCoveragePct": coverage(pe_inputs),
