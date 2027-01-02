@@ -207,6 +207,7 @@ def main():
         or not isinstance(stock.get("valuationCashflow"), list)
         or not stock.get("valuationCashflow")
         or not isinstance(stock.get("dividendEvents"), list)
+        or stock.get("dividendEventsStatus") not in ("available", "empty")
         or any("TOTAL_OPERATE_INCOME" not in row for row in (stock.get("valuationIncome") or []))
     ]
     print(f"Valuation records already complete: {len(stocks) - len(tasks)}/{len(stocks)}", flush=True)
@@ -237,6 +238,10 @@ def main():
                 row["REPORT_DATE"][:4]: row for row in (stock.get("valuationBalance") or [])
                 if str(row.get("REPORT_DATE", "")).endswith("-12-31")
             }
+            annual_cashflow = {
+                row["REPORT_DATE"][:4]: row for row in (stock.get("valuationCashflow") or [])
+                if str(row.get("REPORT_DATE", "")).endswith("-12-31")
+            }
             supplementary = stock.get("supplementary") if isinstance(stock.get("supplementary"), dict) else {}
             for year in set(annual_income) | set(annual_balance):
                 existing = supplementary.get(year) if isinstance(supplementary.get(year), dict) else {}
@@ -247,6 +252,10 @@ def main():
                         merged[field] = value
                 for field in ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "PARENT_EQUITY_BALANCE", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL", "MONETARYFUNDS", "SHORT_LOAN", "LONG_LOAN", "BOND_PAYABLE", "SHORT_BOND_PAYABLE", "BORROW_FUND"):
                     value = annual_balance.get(year, {}).get(field)
+                    if value is not None:
+                        merged[field] = value
+                for field in ("NETCASH_OPERATE", "CONSTRUCT_LONG_ASSET"):
+                    value = annual_cashflow.get(year, {}).get(field)
                     if value is not None:
                         merged[field] = value
                 merged["REPORT_DATE"] = year + "-12-31"
@@ -296,6 +305,12 @@ def main():
         finite((stock.get("valuationBalance") or [])[0].get("TOTAL_ASSETS")) and
         float((stock.get("valuationBalance") or [])[0]["TOTAL_ASSETS"]) > 0 and
         finite((stock.get("valuationBalance") or [])[0].get("TOTAL_LIABILITIES")))
+    cashflow_available = sum(1 for stock in stocks.values() if isinstance(stock.get("valuationCashflow"), list) and len(stock.get("valuationCashflow") or []) > 0)
+    dividend_available = sum(1 for stock in stocks.values() if stock.get("dividendEventsStatus") in ("available", "empty"))
+    fcf_inputs = sum(1 for stock in stocks.values() if any(
+        finite(row.get("NETCASH_OPERATE")) and finite(row.get("CONSTRUCT_LONG_ASSET"))
+        for row in (stock.get("valuationCashflow") or [])
+    ))
     def coverage(count):
         return round(count / len(stocks) * 100, 2) if stocks else 0
     dataset["valuationCoverage"] = {
@@ -321,6 +336,12 @@ def main():
         "rdRatioInputCoveragePct": coverage(rd_inputs),
         "adrInputCount": adr_inputs,
         "adrInputCoveragePct": coverage(adr_inputs),
+        "cashflowAvailableCount": cashflow_available,
+        "cashflowCoveragePct": coverage(cashflow_available),
+        "fcfInputCount": fcf_inputs,
+        "fcfInputCoveragePct": coverage(fcf_inputs),
+        "dividendEventsAvailableCount": dividend_available,
+        "dividendEventsCoveragePct": coverage(dividend_available),
         "refreshedThisRun": updated,
     }
     dataset["valuationFailuresSample"] = failed[:100]
