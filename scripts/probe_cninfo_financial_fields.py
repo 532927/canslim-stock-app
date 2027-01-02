@@ -277,6 +277,18 @@ def classify_statement_scope(page_text):
     return "unknown"
 
 
+
+def validate_coordinate_candidate(mapped, row_text):
+    """Reject coordinate values that cannot be found in the extracted label window."""
+    if mapped is None:
+        return None, "unmapped"
+    tokens = [parse_number(token) for token in NUMBER.findall(row_text)]
+    raw_values = {item["raw"] for item in tokens if item}
+    if mapped.get("raw") not in raw_values:
+        return None, "unmapped_coordinate_value_not_in_label_window"
+    return mapped, "coordinate_column_candidate"
+
+
 def extract_candidates(doc, field, terms, report_year, max_hits=30):
     """Extract label evidence; year mapping requires coordinate-aligned columns."""
     hits, seen = [], set()
@@ -311,12 +323,9 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 # same label row/window; otherwise x-alignment may have borrowed
                 # a neighboring table's value or a percentage/change column.
                 if mapped is not None:
-                    row_number_tokens = {parse_number(token)["raw"]
-                                         for token in NUMBER.findall(row_text)
-                                         if parse_number(token)}
-                    if mapped["raw"] not in row_number_tokens:
-                        mapped = None
-                        mapping_status = "unmapped_coordinate_value_not_in_label_window"
+                    mapped, validation_status = validate_coordinate_candidate(mapped, row_text)
+                    if mapped is None:
+                        mapping_status = validation_status
                 context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
                 scope = classify_statement_scope(page.get_text("text"))
                 unit, unit_evidence = infer_unit(lines, line_index, field)
