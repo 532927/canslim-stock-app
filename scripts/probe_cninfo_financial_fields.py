@@ -107,18 +107,24 @@ def _coordinate_rows(page):
     return rows
 
 
-def _coordinate_year_mapping(page, term, report_year):
+def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
     """Map a row value to a year only through horizontal column coordinates."""
     try:
         rows = _coordinate_rows(page)
     except (AttributeError, TypeError, ValueError):
         return None, [], "", "unmapped_coordinate_data_unavailable"
     year_re = re.compile(r"20\d{2}")
+    matching_rows = []
+    needle = re.sub(r"\s+", "", term)
     for index, row in enumerate(rows):
         compact = re.sub(r"\s+", "", row["text"])
-        pos = compact.find(re.sub(r"\s+", "", term))
-        if pos < 0:
-            continue
+        if needle in compact:
+            matching_rows.append((index, row))
+    if occurrence_index >= len(matching_rows):
+        return None, [], "", "unmapped_coordinate_occurrence_not_found"
+    index, row = matching_rows[occurrence_index]
+    compact = re.sub(r"\s+", "", row["text"])
+    pos = compact.find(needle)
         # Locate the right edge of the label using word character spans.
         consumed, label_right = 0, None
         for word in row["words"]:
@@ -179,8 +185,12 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 row_text = " ".join(x for x in row_parts if x)
                 tokens = NUMBER.findall(row_text)[:12]
                 numbers = [v for token in tokens if (v := parse_number(token))]
+                occurrence_index = sum(
+                    1 for prior in lines[:line_index]
+                    if label_pattern(term).search(prior)
+                )
                 mapped, header_years, header_line, mapping_status = _coordinate_year_mapping(
-                    page, term, int(report_year))
+                    page, term, int(report_year), occurrence_index)
                 context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
                 unit = "unknown"
                 if re.search(r"亿元", context):
