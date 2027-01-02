@@ -307,6 +307,16 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 )
                 mapped, header_years, header_line, mapping_status = _coordinate_year_mapping(
                     page, term, int(report_year), occurrence_index)
+                # Coordinate selection must agree with text extracted from this
+                # same label row/window; otherwise x-alignment may have borrowed
+                # a neighboring table's value or a percentage/change column.
+                if mapped is not None:
+                    row_number_tokens = {parse_number(token)["raw"]
+                                         for token in NUMBER.findall(row_text)
+                                         if parse_number(token)}
+                    if mapped["raw"] not in row_number_tokens:
+                        mapped = None
+                        mapping_status = "unmapped_coordinate_value_not_in_label_window"
                 context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
                 scope = classify_statement_scope(page.get_text("text"))
                 unit, unit_evidence = infer_unit(lines, line_index, field)
