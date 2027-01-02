@@ -978,11 +978,13 @@ function calculateValuationMetrics(stock,marketCap){
   if(current!==null&&previous!==null&&current>0&&previous>0)growth=(current/previous-1)*100;
  }
  const pe=ttmProfit!==null&&ttmProfit>0?marketCap/ttmProfit:null;
- return {pe,ps:ttmRevenue!==null&&ttmRevenue>0?marketCap/ttmRevenue:null,pb:parentEquity!==null&&parentEquity>0?marketCap/parentEquity:null,peg:pe!==null&&growth!==null&&growth>0?pe/growth:null,growth,period:String(balance.REPORT_DATE||"未知").slice(0,10),ttmProfit,ttmRevenue,parentEquity};
+ const latestIncomeDate=(stock.valuationIncome||[]).map(row=>String(row.REPORT_DATE||"").slice(0,10)).filter(x=>/^20\d{2}-\d{2}-\d{2}$/.test(x)).sort().pop();
+ const period=String(balance.REPORT_DATE||latestIncomeDate||"未知").slice(0,10);
+ return {pe,ps:ttmRevenue!==null&&ttmRevenue>0?marketCap/ttmRevenue:null,pb:parentEquity!==null&&parentEquity>0?marketCap/parentEquity:null,peg:pe!==null&&growth!==null&&growth>0?pe/growth:null,growth,period,ttmProfit,ttmRevenue,parentEquity};
 }
 let valuationQuoteCache={savedAt:0,quotes:{}};
 async function fetchValuationQuotes(codes){
- const unique=[...new Set(codes)].filter(code=>/^\d{6}$/.test(code)&&!/^92/.test(code));
+ const unique=[...new Set(codes)].filter(code=>/^\d{6}$/.test(code)&&!/^(4|8|92)/.test(code));
  if(!unique.length)return {};
  if(Date.now()-valuationQuoteCache.savedAt<180000&&unique.every(code=>valuationQuoteCache.quotes[code]))return Object.fromEntries(unique.map(code=>[code,valuationQuoteCache.quotes[code]]));
  const out={};
