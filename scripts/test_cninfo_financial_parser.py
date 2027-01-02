@@ -22,6 +22,17 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(classify_statement_scope("合并现金流量表\n母公司现金流量表"), "mixed_or_ambiguous")
         self.assertEqual(classify_statement_scope("经营活动产生的现金流量净额"), "unknown")
 
+    def test_coordinate_candidate_must_exist_in_label_window(self):
+        from scripts.probe_cninfo_financial_fields import validate_coordinate_candidate
+        wrong = {"value": 49.37, "raw": "49.37"}
+        mapped, status = validate_coordinate_candidate(wrong, "360,403 485,905 476,776")
+        self.assertIsNone(mapped)
+        self.assertEqual(status, "unmapped_coordinate_value_not_in_label_window")
+        right = {"value": 360403, "raw": "360,403"}
+        mapped, status = validate_coordinate_candidate(right, "360,403 485,905 476,776")
+        self.assertEqual(mapped["value"], 360403)
+        self.assertEqual(status, "coordinate_column_candidate")
+
     def test_unit_requires_explicit_nearby_table_marker(self):
         from scripts.probe_cninfo_financial_fields import infer_unit
         lines = ["财务报表", "单位：人民币元", "归属于母公司股东的净利润"]
