@@ -852,7 +852,7 @@ async function getEastmoneyQuotes(codes){
  const secids=codes.map(c=>(indexQuoteDefs.some(x=>x.code===c)?"1":marketId(c))+"."+c).join(",");
  const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f2,f3,f4,f5,f6,f12,f13,f14,f17,f18,f20,f23,f115,f116,f162,f163,f164,f167,f168&secids="+secids;
  const r=await fetchThroughFreeProxy(url,15000),j=await r.json(),rows=j?.data?.diff||[];const out={};
- rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18),totalMarketCap:Number(x.f116)>0?Number(x.f116):Number(x.f20),pbReported:Number(x.f167)>0?Number(x.f167):Number(x.f23),peTtmReported:Number(x.f164)>0?Number(x.f164):Number(x.f115)}});return out;
+ rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18),totalMarketCap:Number(x.f20),pbReported:Number(x.f23),peTtmReported:Number(x.f115)}});return out;
 }
 function unwrapThs(raw){const i=raw.indexOf("("),j=raw.lastIndexOf(")");if(i>=0&&j>i){try{return JSON.parse(raw.slice(i+1,j))}catch(e){}}try{return JSON.parse(raw)}catch(e){return null}}
 async function getThsOne(code){
