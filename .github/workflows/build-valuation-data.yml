@@ -1,6 +1,11 @@
 name: Build incremental valuation and financial coverage data
 
 on:
+  push:
+    paths:
+      - "scripts/build_valuation_data.py"
+      - "scripts/test_valuation_calculations.py"
+      - ".github/workflows/build-valuation-data.yml"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +23,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Validate builder syntax
-        run: python -m py_compile scripts/build_valuation_data.py
+        run: |
+          python -m py_compile scripts/build_valuation_data.py scripts/test_valuation_calculations.py
+          python scripts/test_valuation_calculations.py
       - name: Build quarterly valuation and supplementary financial data
         run: python scripts/build_valuation_data.py
       - name: Commit financial dataset
