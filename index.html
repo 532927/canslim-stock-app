@@ -86,7 +86,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="notice" id="individualFinancialNote">注意：当前先接入年度数据底表；季度报告、公告原文链接及逐字段官方年报交叉核验仍在建设中。缺失字段显示“未知”，不会自动补值。</p>
 <div class="metric" style="margin-top:12px"><span class="muted">估值指标 · TTM / 最新报告期</span><b id="valuationStatus">等待估值数据底表</b><span class="muted" id="valuationSource">PE、PS按最近四个季度计算；PB按最新一期归母净资产计算。</span></div>
 <div id="valuationTable" style="overflow-x:auto;margin-top:10px"><p class="notice">估值数据准备中。行业均值按申万二级行业等权计算，显示有效样本数。</p></div>
-<p class="notice" id="valuationNote">PEG=PE（TTM）÷最新完整年报扣非归母净利润同比增长率（百分数）；不使用预测增长。亏损、负基期或缺失数据不计算。估值指标仅用于数据比较，不构成投资建议。</p>
+<p class="notice" id="valuationNote">PEG=PE（TTM）÷最近两个完整年报的扣非归母净利润同比增长率（百分数）；不使用预测增长。PS优先使用营业总收入TTM，缺失时才回退营业收入TTM。亏损、负基期或缺失数据不计算。估值指标仅用于数据比较，不构成投资建议。</p>
 </section>
 
 <section class="panel" id="nsPanel">
@@ -953,7 +953,7 @@ function valuationFlowTTM(rows,field,fallbackFields=[]){
 function calculateValuationMetrics(stock,marketCap){
  if(!stock||!Number.isFinite(marketCap)||marketCap<=0||stock.valuationDataVersion!==1)return {pe:null,ps:null,pb:null,peg:null,period:"未知",growth:null};
  const ttmProfit=valuationFlowTTM(stock.valuationIncome,"PARENT_NETPROFIT");
- const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"OPERATE_INCOME",["TOTAL_OPERATE_INCOME"]);
+ const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"TOTAL_OPERATE_INCOME",["OPERATE_INCOME"]);
  const balance=(stock.valuationBalance||[]).slice().sort((a,b)=>String(b.REPORT_DATE||"").localeCompare(String(a.REPORT_DATE||"")))[0]||{};
  const parentEquity=financialNumber(balance,["TOTAL_PARENT_EQUITY"]);
  const annual=Object.entries(stock.income||{}).filter(([year,row])=>/^20\d{2}$/.test(year)&&String(row.REPORT_DATE||"").endsWith("12-31")).sort((a,b)=>Number(b[0])-Number(a[0]));
