@@ -938,21 +938,21 @@ function industryAvgDisplay(avg,key,kind="percent"){
  return value===null||value===undefined?"未知":financialReportCell(value,kind)+"（n="+count+"）";
 }
 
-function valuationFlowTTM(rows,field){
+function valuationFlowTTM(rows,field,fallbackFields=[]){
  const dated=(Array.isArray(rows)?rows:[]).filter(row=>/^20\d{2}-\d{2}-\d{2}/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
  if(!dated.length)return null;
  const latest=dated[0],date=String(latest.REPORT_DATE).slice(0,10),year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
- const current=financialNumber(latest,[field]);if(current===null)return null;
+ const keys=[field,...fallbackFields];\n const current=financialNumber(latest,keys);if(current===null)return null;
  if(month===12)return current;
  const previousAnnual=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+"-12-31");
  const priorYtd=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+date.slice(4));
- const base=financialNumber(previousAnnual,[field]),prior=financialNumber(priorYtd,[field]);
+ const base=financialNumber(previousAnnual,keys),prior=financialNumber(priorYtd,keys);
  return base!==null&&prior!==null?base+current-prior:null;
 }
 function calculateValuationMetrics(stock,marketCap){
  if(!stock||!Number.isFinite(marketCap)||marketCap<=0||stock.valuationDataVersion!==1)return {pe:null,ps:null,pb:null,peg:null,period:"未知",growth:null};
  const ttmProfit=valuationFlowTTM(stock.valuationIncome,"PARENT_NETPROFIT");
- const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"OPERATE_INCOME");
+ const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"OPERATE_INCOME",["TOTAL_OPERATE_INCOME"]);
  const balance=(stock.valuationBalance||[]).slice().sort((a,b)=>String(b.REPORT_DATE||"").localeCompare(String(a.REPORT_DATE||"")))[0]||{};
  const parentEquity=financialNumber(balance,["TOTAL_PARENT_EQUITY"]);
  const annual=Object.entries(stock.income||{}).filter(([year,row])=>/^20\d{2}$/.test(year)&&String(row.REPORT_DATE||"").endsWith("12-31")).sort((a,b)=>Number(b[0])-Number(a[0]));

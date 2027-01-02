@@ -25,7 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Validate builder syntax
-        run: python -m py_compile scripts/build_annual_quality_data.py
+        run: python -m py_compile scripts/build_annual_quality_data.py scripts/build_valuation_data.py
       - name: Configure checkpoint commit identity
         run: |
           git config user.name "github-actions[bot]"

@@ -89,13 +89,18 @@ def fetch_stock(item):
     code = str(code)
     if not re.match(r"^\d{6}\.(SH|SZ|BJ)$", code):
         return code, None, None, "invalid security code"
+    income = balance = None
+    errors = []
     try:
         income = fetch_rows(code, "RPT_F10_FINANCE_GINCOME")
-        time.sleep(0.08)
-        balance = fetch_rows(code, "RPT_F10_FINANCE_GBALANCE")
-        return code, income, balance, None
     except Exception as exc:
-        return code, None, None, str(exc)[:220]
+        errors.append("income: " + str(exc)[:100])
+    time.sleep(0.08)
+    try:
+        balance = fetch_rows(code, "RPT_F10_FINANCE_GBALANCE")
+    except Exception as exc:
+        errors.append("balance: " + str(exc)[:100])
+    return code, income, balance, "; ".join(errors) if errors else None
 
 
 def main():
@@ -105,7 +110,13 @@ def main():
     if not isinstance(stocks, dict):
         raise RuntimeError("financial dataset has no stocks object")
 
-    tasks = list(stocks.items())
+    tasks = [
+        (code, stock) for code, stock in stocks.items()
+        if stock.get("valuationDataVersion") != 1
+        or not isinstance(stock.get("valuationIncome"), list)
+        or not isinstance(stock.get("valuationBalance"), list)
+    ]
+    print(f"Valuation records already complete: {len(stocks) - len(tasks)}/{len(stocks)}", flush=True)
     updated = 0
     failed = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -131,11 +142,18 @@ def main():
     dataset["schemaVersion"] = max(int(dataset.get("schemaVersion") or 0), 3)
     dataset["valuationGeneratedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     dataset["valuationSource"] = BASE
+    usable_total = sum(
+        1 for stock in stocks.values()
+        if stock.get("valuationDataVersion") == 1
+        and isinstance(stock.get("valuationIncome"), list)
+        and isinstance(stock.get("valuationBalance"), list)
+    )
     dataset["valuationCoverage"] = {
-        "universeCount": len(tasks),
-        "usableCount": updated,
-        "unavailableCount": len(failed),
-        "coveragePct": round(updated / len(tasks) * 100, 2) if tasks else 0,
+        "universeCount": len(stocks),
+        "usableCount": usable_total,
+        "unavailableCount": len(stocks) - usable_total,
+        "coveragePct": round(usable_total / len(stocks) * 100, 2) if stocks else 0,
+        "refreshedThisRun": updated,
     }
     dataset["valuationFailuresSample"] = failed[:100]
     directory = os.path.dirname(DATA_PATH) or "."
