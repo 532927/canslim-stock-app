@@ -1031,11 +1031,20 @@ async function fetchValuationQuotes(codes){
  return out;
 }
 async function fetchValuationStatementRows(secucode,reportName){
- const params=new URLSearchParams({reportName,columns:"ALL",filter:'(SECUCODE="'+secucode+'")',pageNumber:"1",pageSize:"8",sortTypes:"-1",sortColumns:"REPORT_DATE",source:"HSF10",client:"PC"});
- const response=await fetchThroughFreeProxy("https://datacenter.eastmoney.com/securities/api/data/v1/get?"+params.toString(),18000);
- const json=await response.json(),rows=json?.result?.data||json?.data?.data||json?.data;
- if(!Array.isArray(rows)||!rows.length)throw new Error(reportName+"季度报表暂不可用");
- return rows.filter(row=>/^20\d{2}-\d{2}-\d{2}$/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
+ const suffix=reportName.replace(/^RPT_F10_FINANCE_G/,"");
+ const errors=[];
+ for(const prefix of ["G","B","I","S"]){
+  const name="RPT_F10_FINANCE_"+prefix+suffix;
+  try{
+   const params=new URLSearchParams({reportName:name,columns:"ALL",filter:'(SECUCODE="'+secucode+'")',pageNumber:"1",pageSize:"8",sortTypes:"-1",sortColumns:"REPORT_DATE",source:"HSF10",client:"PC"});
+   const response=await fetchThroughFreeProxy("https://datacenter.eastmoney.com/securities/api/data/v1/get?"+params.toString(),18000);
+   const json=await response.json(),rows=json?.result?.data||json?.data?.data||json?.data;
+   const valid=Array.isArray(rows)?rows.filter(row=>/^20\d{2}-\d{2}-\d{2}$/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE))):[];
+   if(valid.length)return valid;
+   errors.push(name+": 空数据");
+  }catch(error){errors.push(name+": "+String(error.message||error));}
+ }
+ throw new Error(reportName+"季度报表不可用："+errors.join("；"));
 }
 
 async function renderValuationFallback(dataset,stock,stockKey,industryName,target,status,source){
