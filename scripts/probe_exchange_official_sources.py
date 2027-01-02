@@ -56,49 +56,81 @@ def probe_sse(code, year):
             url, headers={"Referer": "https://www.sse.com.cn/disclosure/listedinfo/listedcompanies/"})
         html = safe_text(raw)
         title = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
-        # The public page may render values server-side or load them via JS; record evidence, not inferred values.
+        # Inspect linked scripts for the real data endpoint; HTTP 200 alone is not proof of data.
+        script_urls = [urllib.parse.urljoin(final_url, src) for src in
+                       re.findall(r'<script[^>]+src=["\\']([^"\\']+)["\\']', html, re.I)]
+        script_evidence = []
+        for js_url in script_urls[:18]:
+            try:
+                js_status, js_raw, _, _ = request(js_url, timeout=20)
+                js = safe_text(js_raw)
+                hints = re.findall(r'[^"\\']{0,100}(?:ajax|api|json|performance|report|company)[^"\\']{0,120}', js, re.I)
+                if hints:
+                    script_evidence.append({"url": js_url, "http": js_status, "bytes": len(js_raw), "endpointHints": hints[:12]})
+            except Exception as js_exc:
+                script_evidence.append({"url": js_url, "error": str(js_exc)[:160]})
+            time.sleep(0.05)
         labels = ["扣非净利润", "经营现金流", "净资产收益率", "资产负债率"]
         return {
             "status": "http_ok", "http": status, "contentType": ctype,
             "bytes": len(raw), "finalUrl": final_url,
-            "title": re.sub(r"\s+", " ", title.group(1)).strip() if title else None,
+            "title": re.sub(r"\\s+", " ", title.group(1)).strip() if title else None,
             "visibleMetricLabels": [label for label in labels if label in html],
             "containsCompanyCode": code in html,
             "containsReportYear": str(year) in html,
-            "htmlPreview": re.sub(r"\s+", " ", html[:500])[:350],
+            "scriptCount": len(script_urls), "scriptEvidence": script_evidence,
+            "htmlPreview": re.sub(r"\\s+", " ", html[:500])[:350],
         }
     except Exception as exc:
         return {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:350], "url": url}
 
+def resolve_cninfo_org(code):
+    """Resolve CNINFO's current orgId instead of guessing stock=<code>."""
+    url = "https://www.cninfo.com.cn/new/information/topSearch/query"
+    status, raw, ctype, final_url = request(
+        url, data={"keyWord": code, "maxNum": "10"},
+        headers={"Origin": "https://www.cninfo.com.cn",
+                 "Referer": "https://www.cninfo.com.cn/",
+                 "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                 "X-Requested-With": "XMLHttpRequest"})
+    obj = json.loads(safe_text(raw).lstrip("\\ufeff"))
+    rows = obj if isinstance(obj, list) else (obj.get("stockList") or obj.get("data") or [])
+    if not isinstance(rows, list):
+        rows = []
+    matched = [row for row in rows if str(row.get("code") or row.get("SECURITY_CODE") or "") == code]
+    org_id = None
+    if matched:
+        org_id = matched[0].get("orgId") or matched[0].get("org_id") or matched[0].get("ORG_ID")
+    return {"status": "resolved" if org_id else "not_found", "http": status,
+            "contentType": ctype, "bytes": len(raw), "rowCount": len(rows),
+            "matchedCount": len(matched), "orgId": org_id, "sample": matched[:1],
+            "finalUrl": final_url}
+
+
 def cninfo_query(code, exchange):
-    # CNINFO is the designated disclosure website; query its public announcement search.
+    # CNINFO expects stock=<security code>,<resolved orgId>.
     column = "sse" if exchange == "SSE" else "szse"
+    plate = "sh" if exchange == "SSE" else "sz"
+    org = resolve_cninfo_org(code)
+    if not org.get("orgId"):
+        return {"status": "org_id_unresolved", "orgLookup": org, "annualReportsFound": 0}
     url = "https://www.cninfo.com.cn/new/hisAnnouncement/query"
     form = {
-        "pageNum": "1",
-        "pageSize": "50",
-        "column": column,
-        "tab": "fulltext",
-        "plate": "",
-        "stock": code + ",",
-        "searchkey": "",
-        "secid": "",
-        "category": "category_ndbg_szsh",
-        "trade": "",
+        "pageNum": "1", "pageSize": "100", "tabName": "fulltext",
+        "column": column, "plate": plate,
+        "stock": code + "," + str(org["orgId"]),
+        "searchkey": "年度报告", "secid": "",
+        "category": "category_ndbg_szsh;", "trade": "",
         "seDate": "2023-01-01~2026-12-31",
-        "sortName": "公告时间",
-        "sortType": "desc",
-        "isHLtitle": "true",
+        "sortName": "", "sortType": "", "isHLtitle": "true",
     }
     status, raw, ctype, final_url = request(
         url, data=form,
-        headers={
-            "Origin": "https://www.cninfo.com.cn",
-            "Referer": "https://www.cninfo.com.cn/new/disclosure",
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-            "X-Requested-With": "XMLHttpRequest",
-        })
-    obj = json.loads(safe_text(raw).lstrip("\ufeff"))
+        headers={"Origin": "https://www.cninfo.com.cn",
+                 "Referer": "https://www.cninfo.com.cn/new/disclosure",
+                 "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                 "X-Requested-With": "XMLHttpRequest"})
+    obj = json.loads(safe_text(raw).lstrip("\\ufeff"))
     rows = obj.get("announcements") or []
     if not isinstance(rows, list):
         raise RuntimeError("CNINFO announcements field is not a list")
@@ -107,25 +139,21 @@ def cninfo_query(code, exchange):
         title = str(row.get("announcementTitle") or "")
         adjunct = str(row.get("adjunctUrl") or "")
         year_match = re.search(r"(202[345])", title)
-        if year_match and (("年度报告" in title) or ("年报" in title)):
-            year = int(year_match.group(1))
-            if year in YEARS:
-                annual.append({
-                    "year": year, "title": title,
-                    "announcementTime": row.get("announcementTime"),
-                    "adjunctUrl": adjunct,
-                    "announcementId": row.get("announcementId"),
-                    "secCode": row.get("secCode"),
-                    "secName": row.get("secName"),
-                    "formatHint": adjunct.rsplit(".", 1)[-1].lower() if "." in adjunct else None,
-                })
-    return {
-        "status": "http_ok", "http": status, "contentType": ctype,
-        "bytes": len(raw), "totalAnnouncementCount": obj.get("totalRecordNum"),
-        "returnedRows": len(rows), "annualReportsFound": len(annual),
-        "annualReports": annual, "responseKeys": sorted(obj.keys()),
-        "finalUrl": final_url,
-    }
+        if year_match and ("年度报告" in title or "年报" in title):
+            annual.append({
+                "year": int(year_match.group(1)), "title": title,
+                "announcementTime": row.get("announcementTime"),
+                "adjunctUrl": adjunct, "announcementId": row.get("announcementId"),
+                "secCode": row.get("secCode"), "secName": row.get("secName"),
+                "formatHint": adjunct.rsplit(".", 1)[-1].lower() if "." in adjunct else None,
+            })
+    return {"status": "http_ok", "http": status, "contentType": ctype,
+            "bytes": len(raw), "totalAnnouncementCount": obj.get("totalRecordNum"),
+            "returnedRows": len(rows), "annualReportsFound": len(annual),
+            "orgLookup": {k: v for k, v in org.items() if k != "sample"},
+            "annualReports": annual, "responseKeys": sorted(obj.keys()),
+            "finalUrl": final_url}
+
 
 def download_report(report):
     path = report.get("adjunctUrl")
