@@ -138,7 +138,7 @@ def fetch_dividends(secucode):
 def fetch_stock(item):
     code, stock_meta = item
     code = str(code)
-    if not re.match(r"^\\d{6}\\.(SH|SZ|BJ)$", code):
+    if not re.match(r"^\d{6}\.(SH|SZ|BJ)$", code):
         return code, None, None, None, None, "invalid security code"
     meta = stock_meta.get("industry") if isinstance(stock_meta, dict) else {}
     meta = meta if isinstance(meta, dict) else {}
