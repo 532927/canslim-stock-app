@@ -107,8 +107,9 @@ def quote(code):
     return {
         "code": ticker, "name": fields[1], "price": price,
         "totalMarketCap": cap_yi * 100_000_000,
-        "peTtmReported": num({"v": fields[39]}, "v"),
-        "endpoint": "Tencent qt.gtimg.cn fallback",
+        "peTtmReported": None,
+        "pbReported": None,
+        "endpoint": "Tencent qt.gtimg.cn fallback (price + total market cap only)",
     }
 
 
@@ -227,7 +228,7 @@ def main():
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": "Eastmoney quote stock/get (Tencent quote fallback) + Eastmoney F10 statement endpoints",
         "formula": {
-            "PE_TTM": "total market cap / (prior FY + current YTD - prior-year same-period YTD parent net profit)",
+            "PE_TTM": "total market cap / (prior FY + current YTD - prior-year same-period YTD parent net profit); no Tencent dynamic-PE substitution",
             "PS_TTM": "total market cap / same-period TTM operating revenue",
             "PB": "total market cap / latest reported consolidated parent equity",
             "PEG": "PE_TTM / latest two complete annual adjusted parent net-profit growth percentage",
