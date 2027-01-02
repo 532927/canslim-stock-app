@@ -201,6 +201,10 @@ def main():
                     key: sum(bool(hit["numbersAfterLabel"]) for hit in hits)
                     for key, hits in item["fields"].items()
                 }
+                item["yearMappedCounts"] = {
+                    key: sum(hit.get("yearMappedCandidate") is not None for hit in hits)
+                    for key, hits in item["fields"].items()
+                }
                 item["status"] = "text_extracted" if item["textChars"] > 1000 else "empty_or_scanned_pdf"
             except Exception as exc:
                 item["status"] = "error"
@@ -209,11 +213,16 @@ def main():
             result["documentCount"] += 1
             print(json.dumps({"code": code, "year": year, "status": item["status"],
                               "numericHitCounts": item.get("numericHitCounts"),
+                              "yearMappedCounts": item.get("yearMappedCounts"),
                               "error": item.get("error")}, ensure_ascii=False))
             time.sleep(0.2)
 
     result["coverage"] = {
-        key: sum(bool(doc.get("numericHitCounts", {}).get(key)) for doc in result["documents"])
+        key: {
+            "numericCandidateDocuments": sum(bool(doc.get("numericHitCounts", {}).get(key)) for doc in result["documents"]),
+            "yearMappedCandidateDocuments": sum(bool(doc.get("yearMappedCounts", {}).get(key)) for doc in result["documents"]),
+            "yearMappedCandidateHits": sum(doc.get("yearMappedCounts", {}).get(key, 0) for doc in result["documents"]),
+        }
         for key in LABELS
     }
     result["warnings"] = [
@@ -227,7 +236,7 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(json.dumps({"output": str(OUT), "documents": result["documentCount"],
-                      "numericCoverage": result["coverage"]}, ensure_ascii=False))
+                      "coverage": result["coverage"]}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
