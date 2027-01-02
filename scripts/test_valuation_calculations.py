@@ -137,6 +137,11 @@ class ValuationFormulaTests(unittest.TestCase):
         ]
         self.assertEqual(completed_dividend_cash(events, as_of), 1500)
 
+    def test_eastmoney_implemented_plan_label_is_counted(self):
+        as_of = dt.date(2027, 1, 2)
+        events = [{"ASSIGN_PROGRESS": "实施方案", "EX_DIVIDEND_DATE": "2026-12-18", "PRETAX_BONUS_RMB": 10, "TOTAL_SHARES": 1000}]
+        self.assertEqual(completed_dividend_cash(events, as_of), 1000)
+
     def test_missing_share_count_does_not_invent_dividend_amount(self):
         as_of = dt.date(2027, 1, 2)
         events = [{"ASSIGN_PROGRESS": "实施分配", "EX_DIVIDEND_DATE": "2026-12-18", "PRETAX_BONUS_RMB": 10}]
