@@ -109,7 +109,7 @@ class ValuationFormulaTests(unittest.TestCase):
             {"REPORT_DATE": "2025-12-31", "DEDUCT_PARENT_NETPROFIT": 120},
             {"REPORT_DATE": "2024-12-31", "DEDUCT_PARENT_NETPROFIT": 100},
         ]
-        self.assertEqual(annual_adjusted_profit_growth(rows), 20)
+        self.assertAlmostEqual(annual_adjusted_profit_growth(rows), 20, places=10)
 
     def test_peg_growth_unknown_when_prior_year_nonpositive(self):
         rows = [
