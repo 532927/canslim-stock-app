@@ -1,10 +1,6 @@
 name: Build incremental valuation and financial coverage data
 
 on:
-  push:
-    paths:
-      - "scripts/build_valuation_data.py"
-      - ".github/workflows/build-valuation-data.yml"
   workflow_dispatch:
 
 permissions:
