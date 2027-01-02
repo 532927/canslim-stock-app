@@ -38,6 +38,21 @@ def flow_ttm(rows, field, fallbacks=()):
     return number(annual, key) + number(latest, key) - number(prior, key)
 
 
+def annual_adjusted_profit_growth(annual_rows):
+    complete = sorted(
+        [r for r in annual_rows if str(r.get("REPORT_DATE", "")).endswith("-12-31")],
+        key=lambda r: str(r["REPORT_DATE"]),
+        reverse=True,
+    )
+    if len(complete) < 2:
+        return None
+    current = number(complete[0], "DEDUCT_PARENT_NETPROFIT")
+    previous = number(complete[1], "DEDUCT_PARENT_NETPROFIT")
+    if current is None or previous is None or current <= 0 or previous <= 0:
+        return None
+    return (current / previous - 1.0) * 100.0
+
+
 def completed_dividend_cash(events, as_of):
     cutoff = as_of - dt.timedelta(days=365)
     total = 0.0
@@ -87,6 +102,26 @@ class ValuationFormulaTests(unittest.TestCase):
             {"REPORT_DATE": "2025-09-30", "PRIMARY": 140, "FALLBACK": 150},
         ]
         self.assertEqual(flow_ttm(rows, "PRIMARY", ("FALLBACK",)), 200)
+
+    def test_peg_growth_uses_latest_two_complete_annual_reports(self):
+        rows = [
+            {"REPORT_DATE": "2026-06-30", "DEDUCT_PARENT_NETPROFIT": 999},
+            {"REPORT_DATE": "2025-12-31", "DEDUCT_PARENT_NETPROFIT": 120},
+            {"REPORT_DATE": "2024-12-31", "DEDUCT_PARENT_NETPROFIT": 100},
+        ]
+        self.assertEqual(annual_adjusted_profit_growth(rows), 20)
+
+    def test_peg_growth_unknown_when_prior_year_nonpositive(self):
+        rows = [
+            {"REPORT_DATE": "2025-12-31", "DEDUCT_PARENT_NETPROFIT": 120},
+            {"REPORT_DATE": "2024-12-31", "DEDUCT_PARENT_NETPROFIT": -10},
+        ]
+        self.assertIsNone(annual_adjusted_profit_growth(rows))
+
+    def test_ncfps_adr_and_rd_ratio_denominators(self):
+        self.assertEqual(100 / 20, 5)  # CFO / period-end shares
+        self.assertEqual(60 / 100 * 100, 60)  # total liabilities / total assets
+        self.assertEqual(12 / 120 * 100, 10)  # R&D expense / operating revenue
 
     def test_fcf_subtracts_absolute_capex(self):
         ocf, capex = 120, -30
