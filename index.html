@@ -544,18 +544,18 @@ function drawMarketChart(canvas,allData){
  marketZoom[id]=count;marketViewStart[id]=Math.max(0,Math.min(marketViewStart[id]||0,allData.length-count));
  const start=marketViewStart[id],data=allData.slice(start,start+count),ctx=canvas.getContext("2d"),dpr=Math.min(devicePixelRatio||1,3),w=canvas.clientWidth,h=canvas.clientHeight;
  const pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);if(canvas.width!==pixelW)canvas.width=pixelW;if(canvas.height!==pixelH)canvas.height=pixelH;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
- const left=49,right=8,top=12,bottom=22,pw=w-left-right,ph=h-top-bottom,n=data.length,step=pw/n,cw=Math.max(2.2,Math.min(12,step*.82));
+ const left=49,right=48,top=12,bottom=30,pw=Math.max(40,w-left-right),ph=h-top-bottom,n=data.length,cw=Math.max(2.2,Math.min(12,(pw/Math.max(1,n))*.82)),plotLeft=left+cw/2+1,plotRight=w-right-cw/2-1,plotSpan=Math.max(1,plotRight-plotLeft),chartX=i=>n<=1?(plotLeft+plotRight)/2:plotLeft+i*plotSpan/(n-1);
  const indicators=getChartIndicators(allData),e20=indicators.ema20.slice(start,start+n),e50=indicators.ema50.slice(start,start+n),e200=indicators.ema200.slice(start,start+n);
  const bollUpper=indicators.boll.upper.slice(start,start+n),bollMid=indicators.boll.mid.slice(start,start+n),bollLower=indicators.boll.lower.slice(start,start+n);
  const vals=[];data.forEach(x=>vals.push(x.low,x.high));[e20,e50,e200,bollUpper,bollMid,bollLower].forEach(a=>a.forEach(v=>{if(v!==null)vals.push(v)}));
  const finiteVals=vals.filter(Number.isFinite),min=Math.min(...finiteVals),max=Math.max(...finiteVals),pad=(max-min)*.06||Math.max(Math.abs(max)*.01,.01),lo=min-pad,hi=max+pad,y=v=>top+(hi-v)/(hi-lo)*ph;
  ctx.font="bold 13px sans-serif";ctx.textAlign="right";ctx.fillStyle="#d2dced";ctx.strokeStyle="#344861";ctx.lineWidth=1;
  for(let j=0;j<=7;j++){const yy=top+j*ph/7;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillText((hi-j*(hi-lo)/7).toFixed(0),left-5,yy+3)}
- function line(vals,color,width=1.8){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;let begun=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step;if(!begun){ctx.moveTo(x,y(v));begun=true}else ctx.lineTo(x,y(v))});ctx.stroke()}
+ function line(vals,color,width=1.8){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;let begun=false;vals.forEach((v,i)=>{if(v==null)return;const x=chartX(i);if(!begun){ctx.moveTo(x,y(v));begun=true}else ctx.lineTo(x,y(v))});ctx.stroke()}
  line(bollUpper,"#ff6b6b",2.8);line(bollMid,"#f4f4f5",2.4);line(bollLower,"#7cdb9a",2.8);
  line(e20,"#ffd166",3.1);line(e50,"#00d4ff",3.1);line(e200,"#d58bff",3.1);
- data.forEach((v,i)=>{const x=left+(i+.5)*step,up=v.close>=v.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(v.high));ctx.lineTo(x,y(v.low));ctx.stroke();const yo=y(Math.max(v.open,v.close)),yh=y(Math.min(v.open,v.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});
- ctx.fillStyle="#b5c2d6";ctx.font="12px sans-serif";ctx.textAlign="center";[0,Math.floor((n-1)/2),n-1].forEach(i=>ctx.fillText(data[i].date.slice(0,7),left+(i+.5)*step,h-5));
+ data.forEach((v,i)=>{const x=chartX(i),up=v.close>=v.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y(v.high));ctx.lineTo(x,y(v.low));ctx.stroke();const yo=y(Math.max(v.open,v.close)),yh=y(Math.min(v.open,v.close));ctx.fillRect(x-cw/2,yo,cw,Math.max(1,yh-yo))});
+ ctx.fillStyle="#b5c2d6";ctx.font="12px sans-serif";ctx.textAlign="center";[0,Math.floor((n-1)/2),n-1].forEach(i=>{const label=data[i].date.slice(0,7),x=chartX(i),half=ctx.measureText(label).width/2,clamped=Math.max(left+half+2,Math.min(w-right-half-2,x));ctx.fillText(label,clamped,h-5)});
  const label=$(id+"ZoomLabel");if(label)label.textContent="第"+(start+1)+"–"+(start+n)+"根 / 共"+allData.length+"根";
 }
 async function openMarketFullscreen(id){
@@ -591,12 +591,12 @@ function enableMarketPan(){
   if(canvas.dataset.panReady)return;canvas.dataset.panReady="1";
   canvas.addEventListener("pointerdown",e=>{
    const data=marketChartData[canvas.id];if(!data||!data.length)return;
-   marketDrags[canvas.id]={pointerId:e.pointerId,x:e.clientX,start:marketViewStart[canvas.id]||0,count:marketZoom[canvas.id]||100,width:Math.max(1,canvas.clientWidth-57)};
+   marketDrags[canvas.id]={pointerId:e.pointerId,x:e.clientX,start:marketViewStart[canvas.id]||0,count:marketZoom[canvas.id]||100,width:Math.max(1,canvas.clientWidth-49-48-4)};
    canvas.classList.add("dragging");canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove",e=>{
    const d=marketDrags[canvas.id];if(!d||d.pointerId!==e.pointerId)return;
-   const shift=Math.round((e.clientX-d.x)/(d.width/d.count));
+   const shift=Math.round((e.clientX-d.x)/(d.width/Math.max(1,d.count-1)));
    marketViewStart[canvas.id]=Math.max(0,Math.min(marketMaxStart(canvas.id),d.start-shift));
    scheduleMarketDraw(canvas.id);
   });
