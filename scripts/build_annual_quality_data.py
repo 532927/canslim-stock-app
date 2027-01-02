@@ -245,6 +245,8 @@ def main():
                 results = {
                     code: value for code, value in previous["stocks"].items()
                     if code in universe and value.get("status") == "complete"
+                    and isinstance(value.get("supplementary"), dict)
+                    and isinstance(value.get("supplementaryStatus"), dict)
                 }
                 print(f"Resuming from checkpoint: {len(results)} complete stocks retained")
         except Exception as exc:
