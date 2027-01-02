@@ -89,11 +89,25 @@ def quote(code):
 
     # Tencent fallback: field 45 (index 44) is total market cap in RMB 100m.
     symbol = ("sh" if market == "SH" else "sz") + ticker
-    req = urllib.request.Request("https://qt.gtimg.cn/q=" + symbol, headers={
-        "User-Agent": HEADERS["User-Agent"], "Referer": "https://gu.qq.com/",
-    })
-    with urllib.request.urlopen(req, timeout=20) as response:
-        raw = response.read().decode("gbk", errors="replace")
+    raw = None
+    target = "https://qt.gtimg.cn/q=" + symbol
+    encoded = urllib.parse.quote(target, safe="")
+    candidates = [target, "https://api.allorigins.win/raw?url=" + encoded,
+        "https://corsproxy.io/?url=" + encoded,
+        "https://api.codetabs.com/v1/proxy?quest=" + encoded,
+        "https://proxy.cors.dev/" + target]
+    last_error = None
+    for candidate in candidates:
+        try:
+            req = urllib.request.Request(candidate, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=20) as response:
+                raw = response.read().decode("gbk", errors="replace")
+            if raw:
+                break
+        except Exception as exc:
+            last_error = exc
+    if not raw:
+        raise RuntimeError("Eastmoney and Tencent quote endpoints both unavailable: " + str(last_error))
     match = __import__("re").search(r'v_' + symbol + r'="([^"]*)"', raw)
     if not match:
         raise RuntimeError("Eastmoney and Tencent quote endpoints both unavailable")
