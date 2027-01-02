@@ -191,7 +191,8 @@ def process_stock(item):
                     row[field] = float(value) if finite(value) else None
             row["REPORT_DATE"] = f"{year}-12-31"
             supplementary[year] = row
-        result["valuationDataVersion"] = 1\n        result["supplementary"] = supplementary
+        result["valuationDataVersion"] = 1
+        result["supplementary"] = supplementary
         result["supplementaryStatus"] = optional_status
         year_sets = [set(result[key]) for key in REPORTS]
         common = sorted(set.intersection(*year_sets))[-3:] if year_sets else []
