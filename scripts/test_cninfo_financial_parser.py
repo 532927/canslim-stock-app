@@ -36,6 +36,20 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(mapped["value"], 100)
         self.assertEqual(status, "coordinate_column_candidate")
 
+    def test_maps_matching_occurrence_not_first_duplicate_label(self):
+        words = [
+            (100, 10, 130, 20, "2025年", 0, 0, 0), (200, 10, 230, 20, "2024年", 0, 0, 0),
+            (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0),
+            (400, 30, 430, 40, "999", 0, 0, 0),
+            (20, 50, 90, 60, "归属于母公司股东的净利润", 0, 0, 0),
+            (100, 50, 130, 60, "100", 0, 0, 0), (200, 50, 230, 60, "90", 0, 0, 0),
+        ]
+        page = FakePage("duplicate labels", words)
+        mapper = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping
+        mapped, _, _, status = mapper(page, "归属于母公司股东的净利润", 2025, 1)
+        self.assertEqual(mapped["value"], 100)
+        self.assertEqual(status, "coordinate_column_candidate")
+
     def test_year_header_and_values_on_different_rows(self):
         words = [
             (100, 10, 130, 20, "2025年", 0, 0, 0), (200, 10, 230, 20, "2024年", 0, 0, 0),
