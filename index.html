@@ -1094,7 +1094,9 @@ async function renderIndividualFinancialReport(code){
    const rdRatio=rdExpense!==null&&revenue!==null&&revenue>0?rdExpense/revenue*100:null;
    const sssRow=sssRecords?.[year]||{};
    const sss=isVerifiedSssRecord(sssRow)?financialNumber(sssRow,["growth"]):null;
-   return {year,dnp:financialNumber(income,["DEDUCT_PARENT_NETPROFIT"]),profit:financialNumber(income,["PARENT_NETPROFIT"]),roe:financialNumber(main,["ROEJQ"]),roic:financialNumber(main,["ROIC"]),ocf,capex,fcf,ncfps,adr,rdRatio,sss,em:financialNumber(dupont,["EQUITY_MULTIPLIER"])};
+   const npcc=ocf!==null&&financialNumber(income,["PARENT_NETPROFIT"])>0?ocf/financialNumber(income,["PARENT_NETPROFIT"])*100:null;
+   const fcfRatio=fcf!==null&&financialNumber(income,["PARENT_NETPROFIT"])>0?fcf/financialNumber(income,["PARENT_NETPROFIT"])*100:null;
+   return {year,dnp:financialNumber(income,["DEDUCT_PARENT_NETPROFIT"]),profit:financialNumber(income,["PARENT_NETPROFIT"]),roe:financialNumber(main,["ROEJQ"]),roic:financialNumber(main,["ROIC"]),ocf,capex,fcf,ncfps,adr,rdRatio,npcc,fcfRatio,sss,em:financialNumber(dupont,["EQUITY_MULTIPLIER"])};
   });
   rows.forEach(r=>{r.industryAverage=industryAverageForYear(dataset,comparisonIndustry,r.year,code+suffix);});
    if($("financialIndustryCompareStatus"))$("financialIndustryCompareStatus").textContent="个股所属："+(stockIndustry||"未知")+" · 当前对比："+comparisonIndustry+" · 行业均值已剔除本股";
@@ -1114,8 +1116,8 @@ async function renderIndividualFinancialReport(code){
    cells.push(financialReportCell(r.capex),financialReportCell(r.fcf));
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
   }).join("")+'</tbody></table><p class="industry-compare-note">对照行业：'+comparisonIndustry+'（申万二级）。'+peerCoverageNote+' 行业均值按相同年度、相同申万二级分类的完整数据公司等权计算，并排除正在查看的个股，避免个股自身拉高或拉低行业均值。每项指标单独统计有效样本数 n；缺失字段不按0填充。金额类指标不计算简单行业均值。</p>';
-  const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","capex","em"].filter(k=>r[k]===null).length,0);
-  const coverageDefs=[["扣非净利","dnp"],["归母净利","profit"],["ROE","roe"],["ROIC","roic"],["经营现金流","ocf"],["NCFPS","ncfps"],["资产负债率","adr"],["研发费用率","rdRatio"],["资本开支","capex"],["权益乘数","em"]];
+  const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","npcc","fcfRatio","capex","fcf","em"].filter(k=>r[k]===null).length,0);
+  const coverageDefs=[["扣非净利","dnp"],["归母净利","profit"],["ROE","roe"],["ROIC","roic"],["经营现金流","ocf"],["NCFPS","ncfps"],["FCF","fcf"],["FCF/归母净利","fcfRatio"],["NPCC","npcc"],["资产负债率","adr"],["研发费用率","rdRatio"],["资本开支","capex"],["权益乘数","em"]];
   const coverageText=coverageDefs.map(([label,key])=>label+" "+rows.filter(r=>r[key]!==null).length+"/"+rows.length).join("；");
   $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段总数："+missing+"。各指标有效覆盖（有效年度/展示年度）："+coverageText+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入；NPCC=经营活动现金流净额÷归母净利润。行业均值仅纳入数据状态完整且申万二级归属一致的公司，按每项指标有效样本独立等权平均。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
   await renderValuationComparison(dataset,stock,code+suffix,comparisonIndustry);
