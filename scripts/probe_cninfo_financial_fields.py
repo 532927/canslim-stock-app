@@ -253,7 +253,8 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 hits.append({
                     "term": term, "page": page_index + 1, "lineIndex": line_index,
                     "matchedText": match.group(0), "rowText": row_text[:1200],
-                    "numbersAfterLabel": numbers, "unitHint": unit,\n                    "unitEvidence": unit_evidence,
+                    "numbersAfterLabel": numbers, "unitHint": unit,
+                    "unitEvidence": unit_evidence,
                     "headerYears": header_years, "headerLine": header_line,
                     "yearMappedCandidate": mapped, "mappingStatus": mapping_status,
                     "context": context[:1800],
