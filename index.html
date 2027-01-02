@@ -955,19 +955,32 @@ function industryAvgDisplay(avg,key,kind="percent"){
 }
 
 function valuationFlowTTM(rows,field,fallbackFields=[]){
- const dated=(Array.isArray(rows)?rows:[]).filter(row=>/^20\d{2}-\d{2}-\d{2}/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
+ const dated=(Array.isArray(rows)?rows:[]).filter(row=>/^20\d{2}-\d{2}-\d{2}$/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
  if(!dated.length)return null;
  const latest=dated[0],date=String(latest.REPORT_DATE).slice(0,10),year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
- const keys=[field,...fallbackFields];
- const current=financialNumber(latest,keys);if(current===null)return null;
- if(month===12)return current;
+ if(month===12)return financialNumber(latest,[field,...fallbackFields]);
  const previousAnnual=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+"-12-31");
  const priorYtd=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+date.slice(4));
- const base=financialNumber(previousAnnual,keys),prior=financialNumber(priorYtd,keys);
- return base!==null&&prior!==null?base+current-prior:null;
+ if(!previousAnnual||!priorYtd)return null;
+ const key=[field,...fallbackFields].find(candidate=>[latest,previousAnnual,priorYtd].every(row=>financialNumber(row,[candidate])!==null));
+ if(!key)return null;
+ return financialNumber(previousAnnual,[key])+financialNumber(latest,[key])-financialNumber(priorYtd,[key]);
 }
-function calculateValuationMetrics(stock,marketCap){
- if(!stock||!Number.isFinite(marketCap)||marketCap<=0||stock.valuationDataVersion!==1)return {pe:null,ps:null,pb:null,peg:null,period:"未知",growth:null};
+function completedDividendCashTTM(events){
+ if(!Array.isArray(events))return null;
+ const now=Date.now(),cutoff=now-365*24*60*60*1000;
+ let total=0,found=false;
+ for(const event of events){
+  if(String(event.ASSIGN_PROGRESS||"").includes("实施分配")!==true)continue;
+  const date=Date.parse(String(event.EX_DIVIDEND_DATE||"").slice(0,10)+"T00:00:00Z");
+  const perTen=Number(event.PRETAX_BONUS_RMB),shares=Number(event.TOTAL_SHARES);
+  if(!Number.isFinite(date)||date<cutoff||date>now||!Number.isFinite(perTen)||perTen<=0||!Number.isFinite(shares)||shares<=0)continue;
+  total+=(perTen/10)*shares;found=true;
+ }
+ return found?total:(events.length===0?0:null);
+}
+function calculateValuationMetrics(stock,marketCap,price){
+ if(!stock||!Number.isFinite(marketCap)||marketCap<=0||stock.valuationDataVersion!==1)return {pe:null,ps:null,pb:null,peg:null,fcfYield:null,dividendYield:null,fcfCoverage:null,evEbitda:null,period:"未知",growth:null};
  const ttmProfit=valuationFlowTTM(stock.valuationIncome,"PARENT_NETPROFIT");
  const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"TOTAL_OPERATE_INCOME",["OPERATE_INCOME"]);
  const balance=(stock.valuationBalance||[]).slice().sort((a,b)=>String(b.REPORT_DATE||"").localeCompare(String(a.REPORT_DATE||"")))[0]||{};
@@ -979,9 +992,21 @@ function calculateValuationMetrics(stock,marketCap){
   if(current!==null&&previous!==null&&current>0&&previous>0)growth=(current/previous-1)*100;
  }
  const pe=ttmProfit!==null&&ttmProfit>0?marketCap/ttmProfit:null;
+ const ttmOcf=valuationFlowTTM(stock.valuationCashflow,"NETCASH_OPERATE");
+ const ttmCapex=valuationFlowTTM(stock.valuationCashflow,"CONSTRUCT_LONG_ASSET");
+ const ttmFcf=ttmOcf!==null&&ttmCapex!==null?ttmOcf-Math.abs(ttmCapex):null;
+ const fcfYield=ttmFcf!==null?ttmFcf/marketCap*100:null;
+ const dividendCash=completedDividendCashTTM(stock.dividendEvents);
+ const dividendYield=dividendCash!==null?dividendCash/marketCap*100:null;
+ const fcfCoverage=ttmFcf!==null&&dividendCash!==null&&dividendCash>0?ttmFcf/dividendCash:null;
+ const ttmEbitda=valuationFlowTTM(stock.valuationIncome,"EBITDA");
+ const debt=financialNumber(balance,["TOTAL_INTEREST_BEARING_DEBT","INTEREST_BEARING_DEBT"]);
+ const cash=financialNumber(balance,["MONETARYFUNDS"]);
+ const enterpriseValue=debt!==null&&cash!==null?marketCap+debt-cash:null;
+ const evEbitda=enterpriseValue!==null&&enterpriseValue>0&&ttmEbitda!==null&&ttmEbitda>0?enterpriseValue/ttmEbitda:null;
  const latestIncomeDate=(stock.valuationIncome||[]).map(row=>String(row.REPORT_DATE||"").slice(0,10)).filter(x=>/^20\d{2}-\d{2}-\d{2}$/.test(x)).sort().pop();
  const period=String(balance.REPORT_DATE||latestIncomeDate||"未知").slice(0,10);
- return {pe,ps:ttmRevenue!==null&&ttmRevenue>0?marketCap/ttmRevenue:null,pb:parentEquity!==null&&parentEquity>0?marketCap/parentEquity:null,peg:pe!==null&&growth!==null&&growth>0?pe/growth:null,growth,period,ttmProfit,ttmRevenue,parentEquity};
+ return {pe,ps:ttmRevenue!==null&&ttmRevenue>0?marketCap/ttmRevenue:null,pb:parentEquity!==null&&parentEquity>0?marketCap/parentEquity:null,peg:pe!==null&&growth!==null&&growth>0?pe/growth:null,fcfYield,dividendYield,fcfCoverage,evEbitda,growth,period,ttmProfit,ttmRevenue,parentEquity,ttmFcf,dividendCash,ttmEbitda,enterpriseValue};
 }
 let valuationQuoteCache={savedAt:0,quotes:{}};
 async function fetchValuationQuotes(codes){
@@ -1006,18 +1031,18 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
  try{
   const allPeers=industryName&&industryName!=="未知"?Object.entries(dataset.stocks||{}).filter(([key,peer])=>key!==stockKey&&String(peer.industry?.l2||"")===industryName&&peer.valuationDataVersion===1&&Array.isArray(peer.valuationIncome)&&Array.isArray(peer.valuationBalance)&&!key.endsWith(".BJ")):[];
   const quoteMap=await fetchValuationQuotes([stockKey.slice(0,6),...allPeers.map(([key])=>key.slice(0,6))]);
-  const ownMarketCap=Number(quoteMap[stockKey.slice(0,6)]?.totalMarketCap),own=calculateValuationMetrics(stock,ownMarketCap);
+  const ownMarketCap=Number(quoteMap[stockKey.slice(0,6)]?.totalMarketCap),own=calculateValuationMetrics(stock,ownMarketCap,Number(quoteMap[stockKey.slice(0,6)]?.price));
   updateInlineValuation({pe:own.pe,pb:own.pb,ps:own.ps,status:"行情总市值 + 财报计算；缺字段显示 --"});
   const reason=(metric)=>{if(own[metric]!==null)return "";if(!Number.isFinite(ownMarketCap)||ownMarketCap<=0)return "行情总市值缺失";if(metric==="pe")return own.ttmProfit===null?"TTM归母净利润数据不完整":own.ttmProfit<=0?"TTM归母净利润非正数":"无法计算";if(metric==="ps")return own.ttmRevenue===null?"TTM营业总收入数据不完整":own.ttmRevenue<=0?"TTM营业总收入非正数":"无法计算";if(metric==="pb")return own.parentEquity===null?"最新报告期归母权益缺失":own.parentEquity<=0?"归母权益非正数":"无法计算";if(own.pe===null)return "PE无法计算";return own.growth===null?"缺少连续两个完整年报扣非净利润":own.growth<=0?"年报扣非净利润增长率非正数":"无法计算";};
-  const peers=allPeers.map(([key,peer])=>({key,peer,metrics:calculateValuationMetrics(peer,Number(quoteMap[key.slice(0,6)]?.totalMarketCap))}))
+  const peers=allPeers.map(([key,peer])=>({key,peer,metrics:calculateValuationMetrics(peer,Number(quoteMap[key.slice(0,6)]?.totalMarketCap),Number(quoteMap[key.slice(0,6)]?.price))}))
    .filter(item=>own.period!=="未知"&&item.metrics.period===own.period);
-  const keys=["pe","ps","pb","peg"],labels=["PE（TTM）","PS（TTM）","PB（最新报告期）","PEG（年报扣非利润增长）"];
+  const keys=["pe","ps","pb","peg","fcfYield","dividendYield","fcfCoverage","evEbitda"],labels=["PE（TTM）","PS（TTM）","PB（最新报告期）","PEG（年报扣非利润增长）","FCF Yield（TTM）","股息率（近12个月已实施）","FCF Coverage（TTM）","EV/EBITDA（TTM）"];
   const sums=Object.fromEntries(keys.map(key=>[key,0])),counts=Object.fromEntries(keys.map(key=>[key,0]));
   peers.forEach(({metrics})=>{
    keys.forEach(k=>{if(Number.isFinite(metrics[k])&&metrics[k]>0){sums[k]+=metrics[k];counts[k]++;}});
   });
   const averages=Object.fromEntries(keys.map(k=>[k,counts[k]?sums[k]/counts[k]:null]));
-  const cells=keys.map((key,i)=>'<tr><td style="padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(own[key],"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(averages[key],"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+counts[key]+'</td></tr>').join("");
+  const cells=keys.map((key,i)=>{const kind=["fcfYield","dividendYield"].includes(key)?"percent":"ratio";return '<tr><td style="padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(own[key],kind)+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(averages[key],kind)+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+counts[key]+'</td></tr>';}).join("");
   target.innerHTML='<table style="border-collapse:collapse;min-width:540px;width:100%;font-size:12px"><thead><tr><th style="text-align:left;padding:9px 7px;border-bottom:1px solid #344762">指标</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">个股</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">申万二级行业均值</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">样本数 n</th></tr></thead><tbody>'+cells+'</tbody></table><p class="industry-compare-note">行业："+(industryName||"未知")+"；财报期："+own.period+"；同行财务样本 "+peers.length+" 家（只比较与个股相同最新报告期的数据，排除当前个股及北交所未验证行情代码）。各指标独立统计正值且数据齐全的公司，采用个股估值倍数简单算术平均；亏损公司的PE不纳入均值。报告期不一致不混算。个股缺失原因：PE '+reason("pe")+'；PS '+reason("ps")+'；PB '+reason("pb")+'；PEG '+reason("peg")+'。</p>';
   status.textContent="估值计算完成 · 各指标有效样本独立统计";
   const coverage=dataset.valuationCoverage||{},universe=Number(coverage.universeCount)||0;
