@@ -1004,7 +1004,8 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
  try{
   const allPeers=industryName&&industryName!=="未知"?Object.entries(dataset.stocks||{}).filter(([key,peer])=>key!==stockKey&&String(peer.industry?.l2||"")===industryName&&peer.valuationDataVersion===1&&Array.isArray(peer.valuationIncome)&&Array.isArray(peer.valuationBalance)&&!key.endsWith(".BJ")):[];
   const quoteMap=await fetchValuationQuotes([stockKey.slice(0,6),...allPeers.map(([key])=>key.slice(0,6))]);
-  const own=calculateValuationMetrics(stock,Number(quoteMap[stockKey.slice(0,6)]?.totalMarketCap));
+  const ownMarketCap=Number(quoteMap[stockKey.slice(0,6)]?.totalMarketCap),own=calculateValuationMetrics(stock,ownMarketCap);
+  const reason=(metric)=>{if(own[metric]!==null)return "";if(!Number.isFinite(ownMarketCap)||ownMarketCap<=0)return "行情总市值缺失";if(metric==="pe")return own.ttmProfit===null?"TTM归母净利润数据不完整":own.ttmProfit<=0?"TTM归母净利润非正数":"无法计算";if(metric==="ps")return own.ttmRevenue===null?"TTM营业总收入数据不完整":own.ttmRevenue<=0?"TTM营业总收入非正数":"无法计算";if(metric==="pb")return own.parentEquity===null?"最新报告期归母权益缺失":own.parentEquity<=0?"归母权益非正数":"无法计算";if(own.pe===null)return "PE无法计算";return own.growth===null?"缺少连续两个完整年报扣非净利润":own.growth<=0?"年报扣非净利润增长率非正数":"无法计算";};
   const peers=allPeers.map(([key,peer])=>({key,peer,metrics:calculateValuationMetrics(peer,Number(quoteMap[key.slice(0,6)]?.totalMarketCap))}))
    .filter(item=>own.period!=="未知"&&item.metrics.period===own.period);
   const keys=["pe","ps","pb","peg"],labels=["PE（TTM）","PS（TTM）","PB（最新报告期）","PEG（年报扣非利润增长）"];
@@ -1014,7 +1015,7 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
   });
   const averages=Object.fromEntries(keys.map(k=>[k,counts[k]?sums[k]/counts[k]:null]));
   const cells=keys.map((key,i)=>'<tr><td style="padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(own[key],"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+financialReportCell(averages[key],"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+counts[key]+'</td></tr>').join("");
-  target.innerHTML='<table style="border-collapse:collapse;min-width:540px;width:100%;font-size:12px"><thead><tr><th style="text-align:left;padding:9px 7px;border-bottom:1px solid #344762">指标</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">个股</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">申万二级行业均值</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">样本数 n</th></tr></thead><tbody>'+cells+'</tbody></table><p class="industry-compare-note">行业："+(industryName||"未知")+"；财报期："+own.period+"；同行财务样本 "+peers.length+" 家（只比较与个股相同最新报告期的数据，排除当前个股及北交所未验证行情代码）。各指标独立统计正值且数据齐全的公司，采用个股估值倍数简单算术平均；亏损公司的PE不纳入均值。报告期不一致不混算。</p>';
+  target.innerHTML='<table style="border-collapse:collapse;min-width:540px;width:100%;font-size:12px"><thead><tr><th style="text-align:left;padding:9px 7px;border-bottom:1px solid #344762">指标</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">个股</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">申万二级行业均值</th><th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762">样本数 n</th></tr></thead><tbody>'+cells+'</tbody></table><p class="industry-compare-note">行业："+(industryName||"未知")+"；财报期："+own.period+"；同行财务样本 "+peers.length+" 家（只比较与个股相同最新报告期的数据，排除当前个股及北交所未验证行情代码）。各指标独立统计正值且数据齐全的公司，采用个股估值倍数简单算术平均；亏损公司的PE不纳入均值。报告期不一致不混算。个股缺失原因：PE '+reason("pe")+'；PS '+reason("ps")+'；PB '+reason("pb")+'；PEG '+reason("peg")+'。</p>';
   status.textContent="估值计算完成 · 各指标有效样本独立统计";
   source.textContent="行情总市值来源：东方财富公开行情 f20；财报来源：季度利润表与最新资产负债表。行情读取时间："+new Date().toLocaleString("zh-CN");
  }catch(error){
@@ -1058,7 +1059,7 @@ async function renderIndividualFinancialReport(code){
    const fcf=ocf!==null&&capex!==null?ocf-Math.abs(capex):null;
    const assets=financialNumber(extra,["TOTAL_ASSETS"]),liabilities=financialNumber(extra,["TOTAL_LIABILITIES"]);
    const adr=assets!==null&&assets>0&&liabilities!==null?liabilities/assets*100:null;
-   const rdExpense=financialNumber(extra,["RESEARCH_EXPENSE"]);
+   const rdExpense=financialNumber(extra,["RESEARCH_EXPENSE","ME_RESEARCH_EXPENSE"]);
    const revenue=financialNumber(extra,["TOTAL_OPERATE_INCOME","OPERATE_INCOME"]);
    const rdRatio=rdExpense!==null&&revenue!==null&&revenue>0?rdExpense/revenue*100:null;
    const sssRow=sssRecords?.[year]||{};
@@ -1084,7 +1085,9 @@ async function renderIndividualFinancialReport(code){
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
   }).join("")+'</tbody></table><p class="industry-compare-note">对照行业：'+comparisonIndustry+'（申万二级）。'+peerCoverageNote+' 行业均值按相同年度、相同申万二级分类的完整数据公司等权计算，并排除正在查看的个股，避免个股自身拉高或拉低行业均值。每项指标单独统计有效样本数 n；缺失字段不按0填充。金额类指标不计算简单行业均值。</p>';
   const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","capex","em"].filter(k=>r[k]===null).length,0);
-  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；申万二级行业均值按完整状态样本等权计算；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入；NPCC=经营活动现金流净额÷归母净利润。行业均值仅纳入数据状态完整且申万二级归属一致的公司，按每项指标有效样本独立等权平均。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
+  const coverageDefs=[["扣非净利","dnp"],["归母净利","profit"],["ROE","roe"],["ROIC","roic"],["经营现金流","ocf"],["NCFPS","ncfps"],["资产负债率","adr"],["研发费用率","rdRatio"],["资本开支","capex"],["权益乘数","em"]];
+  const coverageText=coverageDefs.map(([label,key])=>label+" "+rows.filter(r=>r[key]!==null).length+"/"+rows.length).join("；");
+  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段总数："+missing+"。各指标有效覆盖（有效年度/展示年度）："+coverageText+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入；NPCC=经营活动现金流净额÷归母净利润。行业均值仅纳入数据状态完整且申万二级归属一致的公司，按每项指标有效样本独立等权平均。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
   await renderValuationComparison(dataset,stock,code+suffix,comparisonIndustry);
  }catch(e){
   $("individualFinancialStatus").textContent="读取失败 · "+(e.message||"未知错误");
