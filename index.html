@@ -909,7 +909,7 @@ async function loadRetailSssDataset(){
 function industryAverageForYear(dataset,industryName,year){
  const sums={roe:0,roic:0,fcfMargin:0,em:0},counts={roe:0,roic:0,fcfMargin:0,em:0};
  for(const peer of Object.values(dataset.stocks||{})){
-  if(String(peer.industry?.l2||"")!==industryName)continue;
+  if(peer.status!=="complete"||String(peer.industry?.l2||"")!==industryName)continue;
   const income=peer.income?.[year]||{},main=peer.main?.[year]||{},cash=peer.cashflow?.[year]||{},dupont=peer.dupont?.[year]||{};
   const add=(key,value)=>{if(value!==null&&Number.isFinite(value)){sums[key]+=value;counts[key]++;}};
   add("roe",financialNumber(main,["ROEJQ"]));add("roic",financialNumber(main,["ROIC"]));
@@ -919,6 +919,10 @@ function industryAverageForYear(dataset,industryName,year){
  }
  const avg={};for(const key of Object.keys(sums))avg[key]=counts[key]?sums[key]/counts[key]:null;
  avg.counts=counts;return avg;
+}
+function industryAvgDisplay(avg,key,kind="percent"){
+ const value=avg?.[key],count=avg?.counts?.[key]||0;
+ return value===null||value===undefined?"未知":financialReportCell(value,kind)+"（n="+count+"）";
 }
 async function renderIndividualFinancialReport(code){
  code=String(code||$("individualFinancialCode")?.value||currentCode||"").trim();
@@ -969,16 +973,16 @@ async function renderIndividualFinancialReport(code){
   $("individualFinancialSource").textContent="股票："+code+" · 数据集生成："+String(dataset.generatedAt||"未知")+" · 来源：东方财富财务报表接口（非交易所原始报告核验结果）";
   const headers=["报告年度","扣非归母净利","归母净利润","ROE个股","ROE行业均值","ROIC个股","ROIC行业均值","经营现金流","NCFPS（元/股）","资产负债率","研发费用率","FCF/净利个股","FCF/净利行业均值","权益乘数个股","权益乘数行业均值"];
   if(retailCompany)headers.push("SSS增长率（同比，%）");
-  headers.push("资本开支","计算FCF","权益乘数");
+  headers.push("资本开支","计算FCF");
   $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+headers.map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>{
    const ownFcfRatio=r.fcf!==null&&r.profit!==null&&r.profit>0?r.fcf/r.profit*100:null;
-    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),financialReportCell(r.industryAverage.roe,"percent"),financialReportCell(r.roic,"percent"),financialReportCell(r.industryAverage.roic,"percent"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),financialReportCell(r.rdRatio,"percent"),financialReportCell(ownFcfRatio,"percent"),financialReportCell(r.industryAverage.fcfMargin,"percent"),financialReportCell(r.em,"ratio"),financialReportCell(r.industryAverage.em,"ratio")];
+    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),industryAvgDisplay(r.industryAverage,"roe"),financialReportCell(r.roic,"percent"),industryAvgDisplay(r.industryAverage,"roic"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),financialReportCell(r.rdRatio,"percent"),financialReportCell(ownFcfRatio,"percent"),industryAvgDisplay(r.industryAverage,"fcfMargin"),financialReportCell(r.em,"ratio"),industryAvgDisplay(r.industryAverage,"em","ratio")];
    if(retailCompany)cells.push(renderSssCell(sssRecords?.[r.year]||{}));
-   cells.push(financialReportCell(r.capex),financialReportCell(r.fcf),financialReportCell(r.em,"ratio"));
+   cells.push(financialReportCell(r.capex),financialReportCell(r.fcf));
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
-  }).join("")+'</tbody></table>';
+  }).join("")+'</tbody></table><p class="industry-compare-note">行业均值：'+comparisonIndustry+'（申万二级）。按同一年度完整数据股票计算等权算术平均；每个均值后 n 为有效样本数。金额类指标不做简单均值，避免规模差异误导。当前底表仅对 ROE、ROIC、FCF/归母净利润、权益乘数计算行业均值；其他补充指标待可靠字段接入后再扩展。</p>';
   const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","capex","em"].filter(k=>r[k]===null).length,0);
-  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
+  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；申万二级行业均值按完整状态样本等权计算；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
  }catch(e){
   $("individualFinancialStatus").textContent="读取失败 · "+(e.message||"未知错误");
   $("individualFinancialSource").textContent="未取得可展示的可靠年度数据。";
