@@ -1,0 +1,36 @@
+name: Probe official SSE SZSE and CNINFO sources
+on:
+  push:
+    paths:
+      - "scripts/probe_exchange_official_sources.py"
+      - ".github/workflows/probe-exchange-official-sources.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: official-exchange-source-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate probe syntax
+        run: python -m py_compile scripts/probe_exchange_official_sources.py
+      - name: Probe official exchange pages and report downloads
+        run: python scripts/probe_exchange_official_sources.py
+      - name: Commit probe report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/exchange_source_probe.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Add official exchange source probe report"
+            git pull --rebase origin main
+            git push
+          fi
