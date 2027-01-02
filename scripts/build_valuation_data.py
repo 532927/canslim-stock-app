@@ -115,6 +115,7 @@ def main():
         if stock.get("valuationDataVersion") != 1
         or not isinstance(stock.get("valuationIncome"), list)
         or not isinstance(stock.get("valuationBalance"), list)
+        or any("TOTAL_OPERATE_INCOME" not in row for row in (stock.get("valuationIncome") or []))
     ]
     print(f"Valuation records already complete: {len(stocks) - len(tasks)}/{len(stocks)}", flush=True)
     updated = 0
