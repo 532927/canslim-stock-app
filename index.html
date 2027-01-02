@@ -321,11 +321,19 @@ async function searchStocks(){
 
 // RS: six-month momentum proxy (latest 63 sessions 60%, prior 63 sessions 40%).
 // The 1-99 rating requires a same-date qualified A-share universe; do not fabricate it.
+function firstNonEmptyKlineRows(node,periodType){
+ if(!node||typeof node!=="object")return [];
+ const keys=["qfq"+periodType,periodType,"new"+periodType,"newqfq"+periodType];
+ for(const key of keys){const rows=node[key];if(Array.isArray(rows)&&rows.length)return rows;}
+ return [];
+}
 function parseKlineRows(rows){
- return (rows||[]).map(line=>{
-  const p=String(line).split(",");
-  return {date:p[0],open:Number(p[1]),close:Number(p[2]),high:Number(p[3]),low:Number(p[4]),volume:Number(p[5])};
- }).filter(x=>x.date&&Number.isFinite(x.close)&&x.close>0);
+ const parsed=(rows||[]).map(line=>{
+  const p=Array.isArray(line)?line:String(line).split(",");
+  return {date:String(p[0]||"").slice(0,10),open:Number(p[1]),close:Number(p[2]),high:Number(p[3]),low:Number(p[4]),volume:Number(p[5]),amount:Number(p[6])};
+ }).filter(x=>/^20\\d{2}-\\d{2}-\\d{2}$/.test(x.date)&&[x.open,x.close,x.high,x.low,x.volume].every(Number.isFinite)&&x.open>0&&x.close>0&&x.low>0&&x.volume>=0&&x.high>=Math.max(x.open,x.close,x.low)&&x.low<=Math.min(x.open,x.close,x.high));
+ const byDate=new Map();parsed.forEach(row=>byDate.set(row.date,row));
+ return [...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
 }
 function alignedReturn(data,fromBack,toBack){
  const end=data.length-1-fromBack,start=data.length-1-toBack;
@@ -399,8 +407,8 @@ function validateProxyPayload(target,bytes){
   if(!/v_hint=/.test(text))throw new Error("腾讯搜索响应缺少 v_hint");
  }else if(target.includes("ifzq.gtimg.cn/appstock/app/fqkline/get")){
   let j;try{j=JSON.parse(text)}catch(e){throw new Error("腾讯K线响应不是有效JSON")}
-  const param=new URL(target).searchParams.get("param")||"",symbol=decodeURIComponent(param.split(",")[0]||"");
-  const node=j?.data?.[symbol],rows=node?.qfqday||node?.day||node?.qfqweek||node?.week;
+  const param=new URL(target).searchParams.get("param")||"",parts=param.split(","),symbol=decodeURIComponent(parts[0]||""),periodType=parts[1]||"day";
+  const node=j?.data?.[symbol],rows=firstNonEmptyKlineRows(node,periodType);
   if(!node||!Array.isArray(rows)||!rows.length)throw new Error("腾讯K线响应中没有有效K线数组");
  }else if(target.includes("qt.gtimg.cn")){
   if(!/v_[a-z0-9]+="/i.test(text))throw new Error("腾讯实时行情响应缺少行情字段");
@@ -475,7 +483,7 @@ async function fetchTencentKlineUncached(symbol,periodType,count){
   try{
    const json=await loadScriptGlobal(endpoint.base+params,variable,13000,"utf-8");
    const node=json?.data?.[symbol];
-   const rows=node?.["qfq"+periodType]||node?.[periodType]||node?.["new"+periodType]||[];
+   const rows=firstNonEmptyKlineRows(node,periodType);
    if(Array.isArray(rows)&&rows.length){endpointCooldown.delete(endpoint.host);return rows.map(x=>Array.isArray(x)?x.join(","):String(x))}
    throw new Error("返回数据为空或格式不符");
   }catch(e){endpointCooldown.set(endpoint.host,Date.now()+45000);errors.push(endpoint.label+"："+(e.message||"连接失败"))}
@@ -484,7 +492,7 @@ async function fetchTencentKlineUncached(symbol,periodType,count){
   const fallbackUrl="https://ifzq.gtimg.cn/appstock/app/fqkline/get?param="+encodeURIComponent(symbol+","+periodType+",,,"+count+",qfq");
   const r=await fetchThroughFreeProxy(fallbackUrl,10000),raw=await r.text();
   const body=raw.includes("=")?raw.slice(raw.indexOf("=")+1):raw,json=JSON.parse(body),node=json?.data?.[symbol];
-  const rows=node?.["qfq"+periodType]||node?.[periodType]||[];
+  const rows=firstNonEmptyKlineRows(node,periodType);
   if(Array.isArray(rows)&&rows.length)return rows.map(x=>Array.isArray(x)?x.join(","):String(x));
   errors.push("备用代理：返回数据为空");
  }catch(e){errors.push("备用代理："+(e.message||"连接失败"))}
@@ -503,17 +511,17 @@ async function loadMarketIndex(code,canvasId,infoId,name,periodKey){
  const symbol="sh"+code,count=periodKey==="day"?600:260,key="market-"+code+"-"+periodKey;let rows,fromCache=false;
  try{rows=await fetchTencentKline(symbol,periodKey,count);saveLocalData(key,rows)}
  catch(e){const cached=readLocalData(key);if(!cached)throw e;rows=cached.data;fromCache=true}
- const data=rows.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
+ const data=parseKlineRows(rows);
  if(data.length<20)throw new Error(name+"历史数据不足");
  if(periodKey==="day")marketDailyData[canvasId]=data;
  else{
   try{
    const dailyRows=await fetchTencentKline(symbol,"day",600);
-   const daily=dailyRows.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5]}}).filter(x=>[x.open,x.close,x.high,x.low,x.volume].every(Number.isFinite)&&x.low>0&&x.volume>0);
+   const daily=parseKlineRows(dailyRows).filter(x=>x.volume>0);
    if(daily.length>=6){marketDailyData[canvasId]=daily;saveLocalData("market-"+code+"-day",dailyRows)}
   }catch(e){
    const dailyCache=readLocalData("market-"+code+"-day");
-   if(dailyCache)marketDailyData[canvasId]=dailyCache.data.map(s=>{const p=s.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5]}}).filter(x=>[x.open,x.close,x.high,x.low,x.volume].every(Number.isFinite)&&x.low>0&&x.volume>0);
+   if(dailyCache)marketDailyData[canvasId]=parseKlineRows(dailyCache.data).filter(x=>x.volume>0);
   }
  }
  marketViewStart[canvasId]=Math.max(0,data.length-(marketZoom[canvasId]||100));
@@ -532,6 +540,7 @@ function zoomMarket(id,delta){
 }
 function marketLatest(id){if(!marketChartData[id])return;marketViewStart[id]=marketMaxStart(id);drawMarketChart($(id),marketChartData[id])}
 function drawMarketChart(canvas,allData){
+ if(!canvas||!Array.isArray(allData)||!allData.length||canvas.clientWidth<80||canvas.clientHeight<80)return;
  const id=canvas.id;marketChartData[id]=allData;
  const count=Math.max(1,Math.min(allData.length,marketZoom[id]||100));
  marketZoom[id]=count;marketViewStart[id]=Math.max(0,Math.min(marketViewStart[id]||0,allData.length-count));
@@ -541,7 +550,7 @@ function drawMarketChart(canvas,allData){
  const indicators=getChartIndicators(allData),e20=indicators.ema20.slice(start,start+n),e50=indicators.ema50.slice(start,start+n),e200=indicators.ema200.slice(start,start+n);
  const bollUpper=indicators.boll.upper.slice(start,start+n),bollMid=indicators.boll.mid.slice(start,start+n),bollLower=indicators.boll.lower.slice(start,start+n);
  const vals=[];data.forEach(x=>vals.push(x.low,x.high));[e20,e50,e200,bollUpper,bollMid,bollLower].forEach(a=>a.forEach(v=>{if(v!==null)vals.push(v)}));
- const min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.06||1,lo=min-pad,hi=max+pad,y=v=>top+(hi-v)/(hi-lo)*ph;
+ const finiteVals=vals.filter(Number.isFinite),min=Math.min(...finiteVals),max=Math.max(...finiteVals),pad=(max-min)*.06||Math.max(Math.abs(max)*.01,.01),lo=min-pad,hi=max+pad,y=v=>top+(hi-v)/(hi-lo)*ph;
  ctx.font="bold 13px sans-serif";ctx.textAlign="right";ctx.fillStyle="#d2dced";ctx.strokeStyle="#344861";ctx.lineWidth=1;
  for(let j=0;j<=7;j++){const yy=top+j*ph/7;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillText((hi-j*(hi-lo)/7).toFixed(0),left-5,yy+3)}
  function line(vals,color,width=1.8){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;let begun=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step;if(!begun){ctx.moveTo(x,y(v));begun=true}else ctx.lineTo(x,y(v))});ctx.stroke()}
@@ -750,14 +759,14 @@ async function loadKline(){
   if(requestId!==stockLoadVersion)return;
   if(!Array.isArray(lines)||!lines.length)throw new Error("没有找到该代码的K线数据，请检查代码或稍后重试");
   saveLocalData(cacheKey,lines);
-  bars=lines.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
+  bars=parseKlineRows(lines);
   if(!bars.length)throw new Error("行情数据格式异常");
   updateNSignal();$("supplyCode").value=code;analyzeSupply(code);
   viewCount=Math.min(viewCount,bars.length);if(viewCount<20)viewCount=Math.min(60,bars.length);
   viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};
   drawChart();
   $("stockInfo").textContent=(currentName||code)+" ("+code+") · "+(loadPeriod==="day"?"日K":"周K")+" · "+bars.length+"根";
-  $("dataInfo").textContent="前复权 · 对数刻度 · 截至 "+bars[bars.length-1].date;
+  $("dataInfo").textContent="前复权 · 线性价格刻度 · 已校验OHLC · 截至 "+bars[bars.length-1].date;
   updateOhlcInfo();
   $("selection").textContent="点击＋放大蜡烛图，点击－缩小查看更长历史。";
   $("status").textContent="行情获取成功。成交量单位及复权口径以数据源为准。";
@@ -768,7 +777,7 @@ async function loadKline(){
   const cached=readLocalData("stock-"+code+"-"+period);
   if(requestId!==stockLoadVersion)return;
   if(cached){
-   bars=cached.data.map(line=>{const p=line.split(",");return {date:p[0],open:+p[1],close:+p[2],high:+p[3],low:+p[4],volume:+p[5],amount:+p[6]}}).filter(x=>[x.open,x.close,x.high,x.low].every(Number.isFinite)&&x.low>0);
+   bars=parseKlineRows(cached.data);
    if(bars.length){
     updateNSignal();$("supplyCode").value=code;analyzeSupply(code);
     viewCount=Math.min(viewCount,bars.length);viewStart=Math.max(0,bars.length-viewCount);chartViews[period]={start:viewStart,count:viewCount};drawChart();
@@ -797,11 +806,12 @@ function formatVolumeAxis(value){
 function drawChart(){
  const c=$("kchart"),ctx=c.getContext("2d"),dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);if(c.width!==pixelW)c.width=pixelW;if(c.height!==pixelH)c.height=pixelH;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
  const left=48,right=72,top=14,priceH=h*.67,volTop=h*.75,volH=h*.17,plotW=w-left-right;viewCount=Math.max(1,Math.min(viewCount,bars.length));viewStart=Math.max(0,Math.min(viewStart,bars.length-viewCount));const start=viewStart,shown=bars.slice(start,start+viewCount),n=shown.length,step=plotW/n,candleW=Math.max(2,Math.min(12,step*.68));
- const lows=shown.map(x=>x.low),highs=shown.map(x=>x.high),min=Math.min(...lows),max=Math.max(...highs),lo=Math.log(min*.97),hi=Math.log(max*1.03);
- const y=v=>top+(hi-Math.log(v))/(hi-lo)*priceH;
- ctx.font="10px sans-serif";ctx.textAlign="right";ctx.strokeStyle="#23334a";ctx.fillStyle="#91a0b7";ctx.lineWidth=1;
- for(let i=0;i<=7;i++){const yy=top+i*priceH/7;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();const val=Math.exp(hi-i*(hi-lo)/7),digits=val>=1000?0:val>=100?1:2;ctx.fillText(val.toFixed(digits),left-6,yy+3)}
  const indicators=getChartIndicators(bars),ema20=indicators.ema20.slice(start),ema50=indicators.ema50.slice(start),ema200=indicators.ema200.slice(start);
+ const scaleValues=[...shown.flatMap(x=>[x.low,x.high]),...ema20,...ema50,...ema200].filter(Number.isFinite);
+ const min=Math.min(...scaleValues),max=Math.max(...scaleValues),pad=(max-min)*.06||Math.max(Math.abs(max)*.01,.01),lo=min-pad,hi=max+pad;
+ const y=v=>top+(hi-v)/(hi-lo)*priceH;
+ ctx.font="10px sans-serif";ctx.textAlign="right";ctx.strokeStyle="#23334a";ctx.fillStyle="#91a0b7";ctx.lineWidth=1;
+ for(let i=0;i<=7;i++){const yy=top+i*priceH/7;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();const val=hi-i*(hi-lo)/7,digits=val>=1000?0:val>=100?1:val>=1?2:3;ctx.fillText(val.toFixed(digits),left-6,yy+3)}
  shown.forEach((b,i)=>{const x=left+(i+.5)*step,up=b.close>=b.open,col=up?"#e65b66":"#25b58a";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y(b.high));ctx.lineTo(x,y(b.low));ctx.stroke();const yo=y(Math.max(b.open,b.close)),yh=y(Math.min(b.open,b.close)),bh=Math.max(2,yh-yo);if(up){ctx.fillStyle="#0d1726";ctx.lineWidth=1.35;ctx.strokeStyle="#ff6673";ctx.fillRect(x-candleW/2,yo,candleW,bh);ctx.strokeRect(x-candleW/2,yo,candleW,bh)}else{ctx.fillStyle="#20d6a0";ctx.strokeStyle="#20d6a0";ctx.lineWidth=1.1;ctx.fillRect(x-candleW/2,yo,candleW,bh);ctx.strokeRect(x-candleW/2,yo,candleW,bh)}});
  function line(vals,color){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.3;let started=false;vals.forEach((v,i)=>{if(v==null)return;const x=left+(i+.5)*step,yy=y(v);if(!started){ctx.moveTo(x,yy);started=true}else ctx.lineTo(x,yy)});ctx.stroke()}
  line(ema20,"#ffd166");line(ema50,"#00d4ff");line(ema200,"#d58bff");
