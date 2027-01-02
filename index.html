@@ -880,7 +880,7 @@ function financialReportCell(value,kind="money"){
 }
 async function renderIndividualFinancialReport(code){
  code=String(code||$("individualFinancialCode")?.value||currentCode||"").trim();
- if(!/^\\d{6}$/.test(code)){
+ if(!/^\d{6}$/.test(code)){
   $("individualFinancialStatus").textContent="请输入正确的6位股票代码";
   return;
  }
