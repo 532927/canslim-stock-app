@@ -1,0 +1,35 @@
+name: Validate two-year A financial rules
+on:
+  push:
+    paths:
+      - "scripts/validate_annual_a_rules.py"
+      - ".github/workflows/validate-annual-a-rules.yml"
+      - "data/financial_annual_quality.json"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: annual-a-rule-validation
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate syntax
+        run: python -m py_compile scripts/validate_annual_a_rules.py
+      - name: Test rule calculations
+        run: python scripts/validate_annual_a_rules.py --self-test
+      - name: Evaluate full annual dataset
+        run: python scripts/validate_annual_a_rules.py
+      - name: Publish validation report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/annual_a_rule_validation.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Validate two-year annual A quality rules"
+            git pull --rebase origin main
+            git push
+          fi
