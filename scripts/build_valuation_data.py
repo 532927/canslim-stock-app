@@ -213,12 +213,15 @@ def main():
     pb_inputs = sum(1 for stock in stocks.values() if (stock.get("valuationBalance") or []) and
         finite((stock.get("valuationBalance") or [])[0].get("TOTAL_PARENT_EQUITY")) and
         float((stock.get("valuationBalance") or [])[0]["TOTAL_PARENT_EQUITY"]) > 0)
-    rd_inputs = sum(1 for stock in stocks.values() if any(
-        finite(row.get("RESEARCH_EXPENSE")) and
-        finite(row.get("TOTAL_OPERATE_INCOME", row.get("OPERATE_INCOME"))) and
-        float(row.get("TOTAL_OPERATE_INCOME", row.get("OPERATE_INCOME")) or 0) > 0
-        for row in (stock.get("supplementary") or {}).values()
-    ))
+    def has_rd_inputs(stock):
+        for row in (stock.get("supplementary") or {}).values():
+            revenue = row.get("TOTAL_OPERATE_INCOME")
+            if not finite(revenue):
+                revenue = row.get("OPERATE_INCOME")
+            if finite(row.get("RESEARCH_EXPENSE")) and finite(revenue) and float(revenue) > 0:
+                return True
+        return False
+    rd_inputs = sum(1 for stock in stocks.values() if has_rd_inputs(stock))
     adr_inputs = sum(1 for stock in stocks.values() if (stock.get("valuationBalance") or []) and
         finite((stock.get("valuationBalance") or [])[0].get("TOTAL_ASSETS")) and
         float((stock.get("valuationBalance") or [])[0]["TOTAL_ASSETS"]) > 0 and
