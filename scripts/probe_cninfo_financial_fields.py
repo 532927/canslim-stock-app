@@ -151,9 +151,25 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
     # Annual reports frequently wrap long labels onto one baseline and put
     # their numeric values on the next baseline. Keep a narrow local window;
     # do not scan arbitrarily far into the next table.
+    all_financial_terms = [
+        term for field_terms in LABELS.values() for term in field_terms
+    ]
+    local_rows = [row]
+    for value_row in rows[index + 1:min(len(rows), index + 5)]:
+        value_left_text = "".join(
+            word["text"] for word in value_row["words"]
+            if word["x0"] < label_right
+        )
+        compact_left = re.sub(r"\\s+", "", value_left_text)
+        # Stop before the next financial line item so a wrapped label cannot
+        # accidentally borrow the following metric's numeric values.
+        if any(re.sub(r"\\s+", "", term) in compact_left
+               for term in all_financial_terms):
+            break
+        local_rows.append(value_row)
     local_value_words = [
         word
-        for value_row in rows[index:min(len(rows), index + 5)]
+        for value_row in local_rows
         for word in value_row["words"]
         if word["x0"] >= label_right - 1 and NUMBER.fullmatch(word["text"])
     ]
