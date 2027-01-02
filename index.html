@@ -1026,7 +1026,18 @@ async function fetchValuationQuotes(codes){
  if(!unique.length)return {};
  if(Date.now()-valuationQuoteCache.savedAt<180000&&unique.every(code=>valuationQuoteCache.quotes[code]))return Object.fromEntries(unique.map(code=>[code,valuationQuoteCache.quotes[code]]));
  const out={};
- for(let i=0;i<unique.length;i+=80)Object.assign(out,await getEastmoneyQuotes(unique.slice(i,i+80)));
+ try{for(let i=0;i<unique.length;i+=80)Object.assign(out,await getEastmoneyQuotes(unique.slice(i,i+80)));}catch(error){console.warn("东方财富列表行情估值接口失败，转单股接口",error);}
+ for(const code of unique){
+  const old=out[code]||{};
+  if(Number.isFinite(old.peTtmReported)&&old.peTtmReported>0&&Number.isFinite(old.pbReported)&&old.pbReported>0&&Number.isFinite(old.totalMarketCap)&&old.totalMarketCap>0)continue;
+  try{
+   const secid=(indexQuoteDefs.some(x=>x.code===code)?"1":marketId(code))+"."+code;
+   const url="https://push2.eastmoney.com/api/qt/stock/get?fltt=2&invt=2&secid="+secid+"&fields=f43,f57,f58,f86,f116,f117,f162,f167";
+   const response=await fetchThroughFreeProxy(url,12000),json=await response.json(),x=json?.data;
+   if(!x)continue;
+   out[code]={...old,code:String(x.f57||code),name:x.f58||old.name,price:Number(x.f43)>0?Number(x.f43):old.price,totalMarketCap:Number(x.f116)>0?Number(x.f116):old.totalMarketCap,pbReported:Number(x.f167)>0?Number(x.f167):old.pbReported,peTtmReported:Number(x.f162)>0?Number(x.f162):old.peTtmReported,valuationQuoteSource:"东方财富 stock/get",valuationQuoteTime:x.f86||null};
+  }catch(error){console.warn("东方财富单股估值字段读取失败",code,error);}
+ }
  valuationQuoteCache={savedAt:Date.now(),quotes:{...valuationQuoteCache.quotes,...out}};
  return out;
 }
