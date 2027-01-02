@@ -35,6 +35,7 @@ canvas{display:block;width:100%;height:460px;touch-action:none;cursor:grab}canva
 .disclaimer-panel{border-color:#8b6a37;background:#211d18}
 .disclaimer-title{display:block;color:#ffe0a3;font-size:15px;font-weight:750;line-height:1.5;font-family:system-ui,"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif}
 .disclaimer-copy{color:#f0dfbd;line-height:1.7;margin-top:8px;font-family:system-ui,"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif}
+.sss-source{display:inline-block;margin-top:3px;color:#8fbaff;text-decoration:none;font-size:10px}.sss-source:focus,.sss-source:hover{text-decoration:underline;color:#c7dcff}
 footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 @media(min-width:650px){body{padding-left:20px;padding-right:20px}.chart-wrap canvas{height:560px}}
 </style>
@@ -875,6 +876,18 @@ function isComparableRetailIndustry(industry){
  const text=String(industry?.l3||"")+" "+String(industry?.l2||"");
  return /零售|百货|超市|便利店|专业连锁|商业物业经营/.test(text);
 }
+function isVerifiedSssRecord(record){
+ if(!record||!Number.isFinite(Number(record.growth)))return false;
+ if(!/^https:\/\//i.test(String(record.sourceUrl||"")))return false;
+ return Boolean(record.sourceTitle&&record.reportPeriod&&record.comparableStoreScope&&record.methodology);
+}
+function renderSssCell(record){
+ if(!isVerifiedSssRecord(record))return '<span title="缺少正式披露来源或可比口径，暂不展示">未知</span>';
+ const growth=financialReportCell(record.growth,"percent");
+ const url=String(record.sourceUrl).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+ const title=String(record.sourceTitle).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+ return '<span>'+growth+'</span><br><a class="sss-source" href="'+url+'" target="_blank" rel="noopener noreferrer" title="'+title+'">披露来源 ↗</a>';
+}
 function financialReportCell(value,kind="money"){
  if(value===null||value===undefined||value===""||!Number.isFinite(Number(value)))return "未知";
  const n=Number(value);
@@ -929,7 +942,7 @@ async function renderIndividualFinancialReport(code){
    const revenue=financialNumber(extra,["OPERATE_INCOME"]);
    const rdRatio=rdExpense!==null&&revenue!==null&&revenue>0?rdExpense/revenue*100:null;
    const sssRow=sssRecords?.[year]||{};
-   const sss=financialNumber(sssRow,["growth"]);
+   const sss=isVerifiedSssRecord(sssRow)?financialNumber(sssRow,["growth"]):null;
    return {year,dnp:financialNumber(income,["DEDUCT_PARENT_NETPROFIT"]),profit:financialNumber(income,["PARENT_NETPROFIT"]),roe:financialNumber(main,["ROEJQ"]),roic:financialNumber(main,["ROIC"]),ocf,capex,fcf,ncfps,adr,rdRatio,sss,em:financialNumber(dupont,["EQUITY_MULTIPLIER"])};
   });
   const status=stock.status||"unknown";
@@ -940,12 +953,12 @@ async function renderIndividualFinancialReport(code){
   headers.push("资本开支","计算FCF","权益乘数");
   $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+headers.map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>{
    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),financialReportCell(r.roic,"percent"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),financialReportCell(r.rdRatio,"percent")];
-   if(retailCompany)cells.push(r.sss===null?"未知":financialReportCell(r.sss,"percent"));
+   if(retailCompany)cells.push(renderSssCell(sssRecords?.[r.year]||{}));
    cells.push(financialReportCell(r.capex),financialReportCell(r.fcf),financialReportCell(r.em,"ratio"));
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
   }).join("")+'</tbody></table>';
   const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","capex","em"].filter(k=>r[k]===null).length,0);
-  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；仅从独立披露数据集读取，并要求保留公司公告/年报来源链接、报告期及可比门店范围；未披露显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
+  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
  }catch(e){
   $("individualFinancialStatus").textContent="读取失败 · "+(e.message||"未知错误");
   $("individualFinancialSource").textContent="未取得可展示的可靠年度数据。";
