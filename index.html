@@ -978,15 +978,16 @@ function valuationFlowTTM(rows,field,fallbackFields=[]){
 function completedDividendTTM(events){
  if(!Array.isArray(events))return null;
  const now=Date.now(),cutoff=now-365*24*60*60*1000;
- let totalCash=0,totalPerShare=0,found=false;
+ let totalCash=0,totalPerShare=0,found=false,cashComplete=true;
  for(const event of events){
   if(!String(event.ASSIGN_PROGRESS||"").includes("实施"))continue;
   const date=Date.parse(String(event.EX_DIVIDEND_DATE||"").slice(0,10)+"T00:00:00Z");
   const perTen=Number(event.PRETAX_BONUS_RMB),shares=Number(event.TOTAL_SHARES);
-  if(!Number.isFinite(date)||date<cutoff||date>now||!Number.isFinite(perTen)||perTen<=0||!Number.isFinite(shares)||shares<=0)continue;
-  totalCash+=(perTen/10)*shares;totalPerShare+=perTen/10;found=true;
+  if(!Number.isFinite(date)||date<cutoff||date>now||!Number.isFinite(perTen)||perTen<=0)continue;
+  totalPerShare+=perTen/10;found=true;
+  if(Number.isFinite(shares)&&shares>0)totalCash+=(perTen/10)*shares;else cashComplete=false;
  }
- return found?{cash:totalCash,perShare:totalPerShare}:{cash:0,perShare:0};
+ return found?{cash:cashComplete?totalCash:null,perShare:totalPerShare}:{cash:0,perShare:0};
 }
 function calculateValuationMetrics(stock,marketCap,price){
  if(!stock||!Number.isFinite(marketCap)||marketCap<=0||stock.valuationDataVersion!==1)return {pe:null,ps:null,pb:null,peg:null,fcfYield:null,dividendYield:null,fcfCoverage:null,evEbitda:null,period:"未知",growth:null};
