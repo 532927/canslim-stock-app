@@ -941,7 +941,7 @@ function industryAverageForYear(dataset,industryName,year,excludeStockKey=""){
   if(ocf!==null&&capex!==null&&profit!==null&&profit>0)add("fcfMargin",(ocf-Math.abs(capex))/profit*100);
   const assets=financialNumber(extra,["TOTAL_ASSETS"]),liabilities=financialNumber(extra,["TOTAL_LIABILITIES"]);
   if(assets!==null&&assets>0&&liabilities!==null)add("adr",liabilities/assets*100);
-  const rd=financialNumber(extra,["RESEARCH_EXPENSE"]),revenue=financialNumber(extra,["OPERATE_INCOME"]);
+  const rd=financialNumber(extra,["RESEARCH_EXPENSE"]),revenue=financialNumber(extra,["TOTAL_OPERATE_INCOME","OPERATE_INCOME"]);
   if(rd!==null&&revenue!==null&&revenue>0)add("rdRatio",rd/revenue*100);
   add("em",financialNumber(dupont,["EQUITY_MULTIPLIER"]));
  }
@@ -1059,7 +1059,7 @@ async function renderIndividualFinancialReport(code){
    const assets=financialNumber(extra,["TOTAL_ASSETS"]),liabilities=financialNumber(extra,["TOTAL_LIABILITIES"]);
    const adr=assets!==null&&assets>0&&liabilities!==null?liabilities/assets*100:null;
    const rdExpense=financialNumber(extra,["RESEARCH_EXPENSE"]);
-   const revenue=financialNumber(extra,["OPERATE_INCOME"]);
+   const revenue=financialNumber(extra,["TOTAL_OPERATE_INCOME","OPERATE_INCOME"]);
    const rdRatio=rdExpense!==null&&revenue!==null&&revenue>0?rdExpense/revenue*100:null;
    const sssRow=sssRecords?.[year]||{};
    const sss=isVerifiedSssRecord(sssRow)?financialNumber(sssRow,["growth"]):null;
