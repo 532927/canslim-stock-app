@@ -24,8 +24,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate builder syntax
-        run: python -m py_compile scripts/build_annual_quality_data.py scripts/build_valuation_data.py
+      - name: Validate builder syntax and valuation formulas
+        run: |
+          python -m py_compile scripts/build_annual_quality_data.py scripts/build_valuation_data.py scripts/test_valuation_calculations.py
           python scripts/test_valuation_calculations.py
       - name: Configure checkpoint commit identity
         run: |
