@@ -175,17 +175,22 @@ def main():
     dataset["schemaVersion"] = max(int(dataset.get("schemaVersion") or 0), 3)
     dataset["valuationGeneratedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     dataset["valuationSource"] = BASE
-    usable_total = sum(
+    income_total = sum(1 for stock in stocks.values() if isinstance(stock.get("valuationIncome"), list) and len(stock.get("valuationIncome") or []) > 0)
+    balance_total = sum(1 for stock in stocks.values() if isinstance(stock.get("valuationBalance"), list) and len(stock.get("valuationBalance") or []) > 0)
+    complete_total = sum(
         1 for stock in stocks.values()
-        if stock.get("valuationDataVersion") == 1
-        and isinstance(stock.get("valuationIncome"), list)
-        and isinstance(stock.get("valuationBalance"), list)
+        if isinstance(stock.get("valuationIncome"), list) and len(stock.get("valuationIncome") or []) > 0
+        and isinstance(stock.get("valuationBalance"), list) and len(stock.get("valuationBalance") or []) > 0
     )
     dataset["valuationCoverage"] = {
         "universeCount": len(stocks),
-        "usableCount": usable_total,
-        "unavailableCount": len(stocks) - usable_total,
-        "coveragePct": round(usable_total / len(stocks) * 100, 2) if stocks else 0,
+        "incomeAvailableCount": income_total,
+        "incomeCoveragePct": round(income_total / len(stocks) * 100, 2) if stocks else 0,
+        "balanceAvailableCount": balance_total,
+        "balanceCoveragePct": round(balance_total / len(stocks) * 100, 2) if stocks else 0,
+        "completeCount": complete_total,
+        "completeCoveragePct": round(complete_total / len(stocks) * 100, 2) if stocks else 0,
+        "partialOrUnavailableCount": len(stocks) - complete_total,
         "refreshedThisRun": updated,
     }
     dataset["valuationFailuresSample"] = failed[:100]
