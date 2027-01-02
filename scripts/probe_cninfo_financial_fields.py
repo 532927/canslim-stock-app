@@ -348,6 +348,14 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                     "headerYears": header_years, "headerLine": header_line,
                     "yearMappedCandidate": mapped, "mappingStatus": mapping_status,
                     "context": context[:1800], "statementScope": scope,
+                    # A numeric match is only a candidate. Production use requires
+                    # explicit consolidated-statement evidence on the same page.
+                    "productionEligible": bool(mapped and scope == "consolidated"),
+                    "productionEligibilityReason": (
+                        "consolidated_statement_and_year_mapped"
+                        if mapped and scope == "consolidated"
+                        else "requires_consolidated_scope_and_year_mapping"
+                    ),
                     "candidateStatus": "coordinate_year_candidate" if mapped else (
                         "numeric_candidates_found" if numbers else "label_only"),
                 })
@@ -358,7 +366,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
 def main():
     source = json.loads(SOURCE.read_text(encoding="utf-8"))
     result = {
-        "schemaVersion": 4,
+        "schemaVersion": 5,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "purpose": "Extract numeric candidates next to annual-report labels; not production scoring.",
         "sampleCount": len(source.get("stocks", {})),
