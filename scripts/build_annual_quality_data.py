@@ -25,6 +25,13 @@ REPORTS = {
     "dupont": "RPT_F10_FINANCE_DUPONT",
     "cashflow": "RPT_F10_FINANCE_GCASHFLOW",
 }
+OPTIONAL_REPORTS = {
+    "balance": "RPT_F10_FINANCE_GBALANCE",
+}
+SUPPLEMENTARY_FIELDS = {
+    "income": ("RESEARCH_EXPENSE", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME"),
+    "balance": ("SHARE_CAPITAL", "TOTAL_ASSETS", "TOTAL_LIABILITIES"),
+}
 REQUIRED = {
     "income": ("DEDUCT_PARENT_NETPROFIT", "PARENT_NETPROFIT"),
     "main": ("ROEJQ", "ROIC"),
@@ -132,14 +139,41 @@ def process_stock(item):
     return_field = "ROIC" if heavy else "ROEJQ"
     result["returnField"] = return_field
     try:
+        raw_rows = {}
         for key, report_name in REPORTS.items():
             rows = fetch_report(secucode, report_name)
+            raw_rows[key] = rows
             time.sleep(0.12)
             fields = REQUIRED[key]
             result[key] = {
                 year: compact_row(row, fields)
                 for year, row in rows.items()
             }
+        # Supplementary disclosures are optional: missing fields must not
+        # downgrade the established annual-quality coverage or pass any filter.
+        optional_rows = {}
+        optional_status = {}
+        for key, report_name in OPTIONAL_REPORTS.items():
+            try:
+                optional_rows[key] = fetch_report(secucode, report_name)
+                optional_status[key] = "available"
+            except Exception as exc:
+                optional_rows[key] = {}
+                optional_status[key] = f"unavailable: {type(exc).__name__}: {exc}"[:180]
+            time.sleep(0.12)
+        supplementary = {}
+        all_supplementary_years = set(raw_rows["income"]) | set(optional_rows.get("balance", {}))
+        for year in sorted(all_supplementary_years):
+            row = {}
+            for key, fields in SUPPLEMENTARY_FIELDS.items():
+                source_row = (raw_rows.get(key) or optional_rows.get(key) or {}).get(year)
+                for field in fields:
+                    value = source_row.get(field) if source_row else None
+                    row[field] = float(value) if finite(value) else None
+            row["REPORT_DATE"] = f"{year}-12-31"
+            supplementary[year] = row
+        result["supplementary"] = supplementary
+        result["supplementaryStatus"] = optional_status
         year_sets = [set(result[key]) for key in REPORTS]
         common = sorted(set.intersection(*year_sets))[-3:] if year_sets else []
         consecutive = len(common) == 3 and int(common[1]) == int(common[0]) + 1 and int(common[2]) == int(common[1]) + 1
