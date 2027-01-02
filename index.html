@@ -975,18 +975,18 @@ function valuationFlowTTM(rows,field,fallbackFields=[]){
  if(!key)return null;
  return financialNumber(previousAnnual,[key])+financialNumber(latest,[key])-financialNumber(priorYtd,[key]);
 }
-function completedDividendCashTTM(events){
+function completedDividendTTM(events){
  if(!Array.isArray(events))return null;
  const now=Date.now(),cutoff=now-365*24*60*60*1000;
- let total=0,found=false;
+ let totalCash=0,totalPerShare=0,found=false;
  for(const event of events){
   if(!String(event.ASSIGN_PROGRESS||"").includes("实施"))continue;
   const date=Date.parse(String(event.EX_DIVIDEND_DATE||"").slice(0,10)+"T00:00:00Z");
   const perTen=Number(event.PRETAX_BONUS_RMB),shares=Number(event.TOTAL_SHARES);
   if(!Number.isFinite(date)||date<cutoff||date>now||!Number.isFinite(perTen)||perTen<=0||!Number.isFinite(shares)||shares<=0)continue;
-  total+=(perTen/10)*shares;found=true;
+  totalCash+=(perTen/10)*shares;totalPerShare+=perTen/10;found=true;
  }
- return total;
+ return found?{cash:totalCash,perShare:totalPerShare}:{cash:0,perShare:0};
 }
 function calculateValuationMetrics(stock,marketCap,price){
  if(!stock||!Number.isFinite(marketCap)||marketCap<=0||stock.valuationDataVersion!==1)return {pe:null,ps:null,pb:null,peg:null,fcfYield:null,dividendYield:null,fcfCoverage:null,evEbitda:null,period:"未知",growth:null};
@@ -1005,8 +1005,10 @@ function calculateValuationMetrics(stock,marketCap,price){
  const ttmCapex=valuationFlowTTM(stock.valuationCashflow,"CONSTRUCT_LONG_ASSET");
  const ttmFcf=ttmOcf!==null&&ttmCapex!==null?ttmOcf-Math.abs(ttmCapex):null;
  const fcfYield=ttmFcf!==null?ttmFcf/marketCap*100:null;
- const dividendCash=completedDividendCashTTM(stock.dividendEvents);
- const dividendYield=dividendCash!==null?dividendCash/marketCap*100:null;
+ const dividendData=completedDividendTTM(stock.dividendEvents);
+ const dividendCash=dividendData===null?null:dividendData.cash;
+ const dividendPerShare=dividendData===null?null:dividendData.perShare;
+ const dividendYield=dividendPerShare!==null&&Number.isFinite(price)&&price>0?dividendPerShare/price*100:null;
  const fcfCoverage=ttmFcf!==null&&dividendCash!==null&&dividendCash>0?ttmFcf/dividendCash:null;
  const ttmEbitda=valuationFlowTTM(stock.valuationIncome,"EBITDA");
  const debt=financialNumber(balance,["TOTAL_INTEREST_BEARING_DEBT","INTEREST_BEARING_DEBT"]);
@@ -1015,7 +1017,7 @@ function calculateValuationMetrics(stock,marketCap,price){
  const evEbitda=enterpriseValue!==null&&enterpriseValue>0&&ttmEbitda!==null&&ttmEbitda>0?enterpriseValue/ttmEbitda:null;
  const latestIncomeDate=(stock.valuationIncome||[]).map(row=>String(row.REPORT_DATE||"").slice(0,10)).filter(x=>/^20\d{2}-\d{2}-\d{2}$/.test(x)).sort().pop();
  const period=String(balance.REPORT_DATE||latestIncomeDate||"未知").slice(0,10);
- return {pe,ps:ttmRevenue!==null&&ttmRevenue>0?marketCap/ttmRevenue:null,pb:parentEquity!==null&&parentEquity>0?marketCap/parentEquity:null,peg:pe!==null&&growth!==null&&growth>0?pe/growth:null,fcfYield,dividendYield,fcfCoverage,evEbitda,growth,period,ttmProfit,ttmRevenue,parentEquity,ttmFcf,dividendCash,ttmEbitda,enterpriseValue};
+ return {pe,ps:ttmRevenue!==null&&ttmRevenue>0?marketCap/ttmRevenue:null,pb:parentEquity!==null&&parentEquity>0?marketCap/parentEquity:null,peg:pe!==null&&growth!==null&&growth>0?pe/growth:null,fcfYield,dividendYield,fcfCoverage,evEbitda,growth,period,ttmProfit,ttmRevenue,parentEquity,ttmFcf,dividendCash,dividendPerShare,ttmEbitda,enterpriseValue};
 }
 let valuationQuoteCache={savedAt:0,quotes:{}};
 async function fetchValuationQuotes(codes){
