@@ -109,7 +109,7 @@ def fetch_stock(item):
 
 def has_ttm_input(rows, fields):
     dated = sorted(
-        [row for row in (rows or []) if re.match(r"^20\\d{2}-\\d{2}-\\d{2}$", str(row.get("REPORT_DATE", "")))],
+        [row for row in (rows or []) if re.match(r"^20\d{2}-\d{2}-\d{2}$", str(row.get("REPORT_DATE", "")))],
         key=lambda row: row["REPORT_DATE"], reverse=True
     )
     if not dated:
