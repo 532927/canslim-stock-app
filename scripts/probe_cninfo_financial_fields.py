@@ -160,10 +160,10 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
             word["text"] for word in value_row["words"]
             if word["x0"] < label_right
         )
-        compact_left = re.sub(r"\\s+", "", value_left_text)
+        compact_left = re.sub(r"\s+", "", value_left_text)
         # Stop before the next financial line item so a wrapped label cannot
         # accidentally borrow the following metric's numeric values.
-        if any(re.sub(r"\\s+", "", term) in compact_left
+        if any(re.sub(r"\s+", "", term) in compact_left
                for term in all_financial_terms):
             break
         local_rows.append(value_row)
