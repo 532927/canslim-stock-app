@@ -28,7 +28,7 @@ KEYWORDS = (
     "ASSET", "LIABIL", "DEBT", "LOAN", "BORROW", "BOND", "CASH", "MONETARY",
     "CASH_EQUIVALENT", "EBITDA", "EBIT", "INTEREST", "TAX", "DEPRECIATION",
     "AMORTIZE", "OPERATE_INCOME", "OPERATE_PROFIT", "TOTAL_PROFIT", "REVENUE",
-    "RD", "RESEARCH", "DEVELOP", "DIVIDEND", "BONUS", "CASHBONUS", "EXRIGHT",
+    "RD", "RESEARCH", "DEVELOP", "DIVIDEND", "BONUS", "CASHBONUS", "EXRIGHT", "DIVIDENT", "ASSIGN_PROGRESS", "IMPL_PLAN_PROFILE", "NOTICE_DATE", "PLAN_NOTICE_DATE",
     "REPORT_DATE", "TOTAL_SHARES", "SHARE_CAPITAL", "PER_SHARE", "NETCASH", "BASIC_EPS",
 )
 HEADERS = {
@@ -42,7 +42,7 @@ def fetch(code, report):
     params = {
         "reportName": report, "columns": "ALL",
         "filter": f'(SECUCODE="{code}")',
-        "pageNumber": "1", "pageSize": "8",
+        "pageNumber": "1", "pageSize": "60" if report == "RPT_SHAREBONUS_DET" else "8",
         "sortTypes": "-1", "sortColumns": "REPORT_DATE",
         "source": "HSF10", "client": "PC",
     }
