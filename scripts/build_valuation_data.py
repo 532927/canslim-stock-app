@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Incrementally attach quarterly income and latest balance rows for valuation metrics."""
+import concurrent.futures
+import json
+import os
+import re
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+DATA_PATH = "data/financial_annual_quality.json"
+BASE = "https://datacenter.eastmoney.com/securities/api/data/v1/get"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+    "Referer": "https://emweb.securities.eastmoney.com/",
+    "Accept": "application/json, text/plain, */*",
+}
+WORKERS = 4
+RETRIES = 2
+PAGE_SIZE = 16
+INCOME_FIELDS = ("PARENT_NETPROFIT", "DEDUCT_PARENT_NETPROFIT", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME")
+BALANCE_FIELDS = ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL")
+
+
+def finite(value):
+    try:
+        number = float(value)
+        return number == number and abs(number) != float("inf")
+    except (TypeError, ValueError):
+        return False
+
+
+def fetch_rows(secucode, report_name):
+    params = {
+        "reportName": report_name,
+        "columns": "ALL",
+        "filter": f'(SECUCODE="{secucode}")',
+        "pageNumber": "1",
+        "pageSize": str(PAGE_SIZE),
+        "sortTypes": "-1",
+        "sortColumns": "REPORT_DATE",
+        "source": "HSF10",
+        "client": "PC",
+    }
+    url = BASE + "?" + urllib.parse.urlencode(params)
+    last_error = "request failed"
+    for attempt in range(RETRIES):
+        try:
+            request = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(request, timeout=25) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status}")
+                payload = json.loads(response.read().decode("utf-8-sig"))
+            result = payload.get("result") or {}
+            rows = result.get("data")
+            if rows is None and isinstance(payload.get("data"), dict):
+                rows = payload["data"].get("data")
+            if rows is None and isinstance(payload.get("data"), list):
+                rows = payload["data"]
+            if not isinstance(rows, list) or not rows:
+                raise RuntimeError("empty or unexpected response")
+            clean = []
+            for row in rows:
+                report_date = str(row.get("REPORT_DATE") or row.get("REPORTDATE") or "")[:10]
+                if not re.match(r"^20\d{2}-\d{2}-\d{2}$", report_date):
+                    continue
+                clean.append((report_date, row))
+            clean.sort(key=lambda item: item[0], reverse=True)
+            unique = {}
+            for report_date, row in clean:
+                unique.setdefault(report_date, row)
+            return [
+                {**{field: (float(row[field]) if finite(row.get(field)) else None) for field in (
+                    INCOME_FIELDS if report_name.endswith("GINCOME") else BALANCE_FIELDS
+                )}, "REPORT_DATE": report_date}
+                for report_date, row in list(unique.items())[:8]
+            ]
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            if attempt + 1 < RETRIES:
+                time.sleep(1.0 * (attempt + 1))
+    raise RuntimeError(last_error)
+
+
+def fetch_stock(item):
+    code, _stock = item
+    code = str(code)
+    if not re.match(r"^\d{6}\.(SH|SZ|BJ)$", code):
+        return code, None, None, "invalid security code"
+    try:
+        income = fetch_rows(code, "RPT_F10_FINANCE_GINCOME")
+        time.sleep(0.08)
+        balance = fetch_rows(code, "RPT_F10_FINANCE_GBALANCE")
+        return code, income, balance, None
+    except Exception as exc:
+        return code, None, None, str(exc)[:220]
+
+
+def main():
+    with open(DATA_PATH, "r", encoding="utf-8") as handle:
+        dataset = json.load(handle)
+    stocks = dataset.get("stocks")
+    if not isinstance(stocks, dict):
+        raise RuntimeError("financial dataset has no stocks object")
+
+    tasks = list(stocks.items())
+    updated = 0
+    failed = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futures = {pool.submit(fetch_stock, item): item[0] for item in tasks}
+        for done, future in enumerate(concurrent.futures.as_completed(futures), 1):
+            code, income, balance, error = future.result()
+            stock = stocks[code]
+            if income is not None:
+                stock["valuationIncome"] = income
+            if balance is not None:
+                stock["valuationBalance"] = balance
+            if income is not None and balance is not None:
+                stock["valuationDataVersion"] = 1
+                stock["valuationDataStatus"] = "source_rows_available"
+                updated += 1
+            else:
+                stock["valuationDataVersion"] = 0
+                stock["valuationDataStatus"] = "partial_or_unavailable"
+                failed.append({"code": code, "error": error or "one statement unavailable"})
+            if done % 50 == 0 or done == len(tasks):
+                print(f"Valuation data progress {done}/{len(tasks)}; usable={updated}; unavailable={len(failed)}", flush=True)
+
+    dataset["schemaVersion"] = max(int(dataset.get("schemaVersion") or 0), 3)
+    dataset["valuationGeneratedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    dataset["valuationSource"] = BASE
+    dataset["valuationCoverage"] = {
+        "universeCount": len(tasks),
+        "usableCount": updated,
+        "unavailableCount": len(failed),
+        "coveragePct": round(updated / len(tasks) * 100, 2) if tasks else 0,
+    }
+    dataset["valuationFailuresSample"] = failed[:100]
+    directory = os.path.dirname(DATA_PATH) or "."
+    fd, temporary = tempfile.mkstemp(prefix="financial_valuation_", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(dataset, handle, ensure_ascii=False, separators=(",", ":"))
+        os.replace(temporary, DATA_PATH)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    print(json.dumps(dataset["valuationCoverage"], ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
