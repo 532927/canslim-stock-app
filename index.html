@@ -995,10 +995,10 @@ function calculateValuationMetrics(stock,marketCap,price){
  const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"TOTAL_OPERATE_INCOME",["OPERATE_INCOME"]);
  const balance=(stock.valuationBalance||[]).slice().sort((a,b)=>String(b.REPORT_DATE||"").localeCompare(String(a.REPORT_DATE||"")))[0]||{};
  const parentEquity=financialNumber(balance,["TOTAL_PARENT_EQUITY","PARENT_EQUITY_BALANCE"]);
- const annual=Object.entries(stock.income||{}).filter(([year,row])=>/^20\d{2}$/.test(year)&&String(row.REPORT_DATE||"").endsWith("12-31")).sort((a,b)=>Number(b[0])-Number(a[0]));
+ const annual=(stock.valuationIncome||[]).filter(row=>String(row.REPORT_DATE||"").endsWith("12-31")).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
  let growth=null;
  if(annual.length>=2){
-  const current=financialNumber(annual[0][1],["DEDUCT_PARENT_NETPROFIT"]),previous=financialNumber(annual[1][1],["DEDUCT_PARENT_NETPROFIT"]);
+  const current=financialNumber(annual[0],["DEDUCT_PARENT_NETPROFIT"]),previous=financialNumber(annual[1],["DEDUCT_PARENT_NETPROFIT"]);
   if(current!==null&&previous!==null&&current>0&&previous>0)growth=(current/previous-1)*100;
  }
  const pe=ttmProfit!==null&&ttmProfit>0?marketCap/ttmProfit:null;
