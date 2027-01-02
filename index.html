@@ -76,6 +76,15 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="notice" id="fundamentalDetail">C/A增长只使用扣非净利润。FCF按经营活动现金流净额减购建固定资产、无形资产及其他长期资产支付的现金计算；FCF/净利润使用归母普通净利润，缺少原始字段则不判定。</p>
 </section>
 
+<section class="panel" id="individualFinancialReportPanel">
+<strong>个股财报 · 独立数据区</strong>
+<p class="notice">集中查看所选股票最近年度原始财务字段。金额单位统一换算为亿元展示；原始数据来自东方财富财务报表接口的静态采集结果。接口完整不等于已完成交易所年报逐项复核，因此本区明确展示来源与核验状态，未经官方报告核验的数据不作为最终筛选依据。</p>
+<div class="search"><input id="individualFinancialCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码，如 600519"><button id="loadIndividualFinancialReport" type="button">读取财报</button></div>
+<div class="metric" style="margin-top:10px"><span class="muted">财报数据状态</span><b id="individualFinancialStatus">等待选择股票</b><span class="muted" id="individualFinancialSource">数据源、报告期和核验状态将在读取后显示。</span></div>
+<div id="individualFinancialTable" style="overflow-x:auto;margin-top:10px"><p class="notice">选择股票后显示年度扣非净利润、归母净利润、ROE、ROIC、经营现金流、资本开支、FCF及权益乘数。</p></div>
+<p class="notice" id="individualFinancialNote">注意：当前先接入年度数据底表；季度报告、公告原文链接及逐字段官方年报交叉核验仍在建设中。缺失字段显示“未知”，不会自动补值。</p>
+</section>
+
 <section class="panel" id="nsPanel">
 <strong>规则研究 · N / S 新变化与供需数据</strong>
 <p class="notice">S：流通市值30亿～300亿元。N：先用52周价格高点判断；新产品、新技术、新业务或管理层变化需要结合公告人工核实。</p>
@@ -273,7 +282,7 @@ function selectStock(code,name){
  $("code").value=(currentName?currentName+" (":"")+currentCode+(currentName?")":"");
  $("searchResults").classList.remove("show");
  $("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">正在读取该股票最新价格…</div></div>';
- refreshQuotes();loadKline();industryRsAutoCode="";industryDataReady=false;renderSelectedSwIndustry();loadLeaderIndustry();if(!swIndustryMap)loadSwIndustryMap().catch(e=>{const box=$("selectedSwIndustry");box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">"+escapeIndustryText(e.message||"映射数据暂不可用")+"</span>"});
+ $("individualFinancialCode").value=currentCode;renderIndividualFinancialReport(currentCode);refreshQuotes();loadKline();industryRsAutoCode="";industryDataReady=false;renderSelectedSwIndustry();loadLeaderIndustry();if(!swIndustryMap)loadSwIndustryMap().catch(e=>{const box=$("selectedSwIndustry");box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">"+escapeIndustryText(e.message||"映射数据暂不可用")+"</span>"});
 }
 function renderSearchItems(items){
  const box=$("searchResults");box.innerHTML="";
@@ -861,6 +870,49 @@ async function loadAnnualQualityDataset(){
    }).catch(e=>{annualQualityDatasetPromise=null;throw e});
  }
  return annualQualityDatasetPromise;
+}
+function financialReportCell(value,kind="money"){
+ if(value===null||value===undefined||value===""||!Number.isFinite(Number(value)))return "未知";
+ const n=Number(value);
+ if(kind==="percent")return n.toFixed(2)+"%";
+ if(kind==="ratio")return n.toFixed(2);
+ return (n/1e8).toFixed(2)+"亿";
+}
+async function renderIndividualFinancialReport(code){
+ code=String(code||$("individualFinancialCode")?.value||currentCode||"").trim();
+ if(!/^\\d{6}$/.test(code)){
+  $("individualFinancialStatus").textContent="请输入正确的6位股票代码";
+  return;
+ }
+ $("individualFinancialCode").value=code;
+ $("individualFinancialStatus").textContent="正在读取 "+code+" 的年度财报数据…";
+ $("individualFinancialTable").innerHTML='<p class="notice">正在读取静态财报底表…</p>';
+ try{
+  const dataset=await loadAnnualQualityDataset();
+  const suffix=/^(5|6|9)/.test(code)?".SH":".SZ";
+  const stock=dataset.stocks?.[code+suffix];
+  if(!stock)throw new Error("底表中没有该股票记录");
+  const years=(stock.commonYears||Object.keys(stock.income||{})).slice().sort();
+  if(!years.length)throw new Error("没有可展示的年度记录");
+  const rows=years.map(year=>{
+   const income=stock.income?.[year]||{},main=stock.main?.[year]||{},cash=stock.cashflow?.[year]||{},dupont=stock.dupont?.[year]||{};
+   const ocf=financialNumber(cash,["NETCASH_OPERATE"]),capex=financialNumber(cash,["CONSTRUCT_LONG_ASSET"]);
+   const fcf=ocf!==null&&capex!==null?ocf-Math.abs(capex):null;
+   return {year,dnp:financialNumber(income,["DEDUCT_PARENT_NETPROFIT"]),profit:financialNumber(income,["PARENT_NETPROFIT"]),roe:financialNumber(main,["ROEJQ"]),roic:financialNumber(main,["ROIC"]),ocf,capex,fcf,em:financialNumber(dupont,["EQUITY_MULTIPLIER"])};
+  });
+  const status=stock.status||"unknown";
+  $("individualFinancialStatus").textContent=status==="complete"?"接口字段完整 · 官方报告仍待逐项复核":status==="partial"?"部分字段缺失 · 不可视为完整财报":"数据未知或接口采集失败";
+  $("individualFinancialSource").textContent="股票："+code+" · 数据集生成："+String(dataset.generatedAt||"未知")+" · 来源：东方财富财务报表接口（非交易所原始报告核验结果）";
+  $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+["报告年度","扣非归母净利","归母净利润","ROE","ROIC","经营现金流","资本开支","计算FCF","权益乘数"].map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[
+   r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),financialReportCell(r.roic,"percent"),financialReportCell(r.ocf),financialReportCell(r.capex),financialReportCell(r.fcf),financialReportCell(r.em,"ratio")
+  ].map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+  const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","capex","em"].filter(k=>r[k]===null).length,0);
+  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；字段值尚需与对应年度官方报告的合并报表、单位和重述口径逐项核验。此表仅供数据研究，不构成投资建议。";
+ }catch(e){
+  $("individualFinancialStatus").textContent="读取失败 · "+(e.message||"未知错误");
+  $("individualFinancialSource").textContent="未取得可展示的可靠年度数据。";
+  $("individualFinancialTable").innerHTML='<p class="notice">本次没有可用数据，不会用其他股票或估算值填补。</p>';
+ }
 }
 function annualIncomeRowsFromStatic(stockData){
  return (stockData?.commonYears||[]).map(year=>{
@@ -1458,7 +1510,7 @@ stockCanvas.addEventListener("wheel",e=>{
  if(!bars.length)return;
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();viewStart=Math.max(0,Math.min(bars.length-viewCount,viewStart+Math.sign(e.deltaX)*Math.max(1,Math.round(viewCount*.12))));drawChart()}
 },{passive:false});
-$("selectedSwIndustry").addEventListener("click",e=>{if(e.target.closest("#calcIndustryRs"))calculateIndustryRsRanking()});$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("refreshIndustryStrength").addEventListener("click",()=>loadIndustryStrength());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});
+$("selectedSwIndustry").addEventListener("click",e=>{if(e.target.closest("#calcIndustryRs"))calculateIndustryRsRanking()});$("analyzeFundamentals").addEventListener("click",()=>analyzeFundamentals());$("analyzeInstitution").addEventListener("click",()=>analyzeInstitution());$("refreshLeaderIndustry").addEventListener("click",()=>loadLeaderIndustry());$("refreshIndustryStrength").addEventListener("click",()=>loadIndustryStrength());$("institutionCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeInstitution()});$("analyzeSupply").addEventListener("click",()=>analyzeSupply());$("supplyCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeSupply()});$("fundamentalCode").addEventListener("keydown",e=>{if(e.key==="Enter")analyzeFundamentals()});$("loadIndividualFinancialReport").addEventListener("click",()=>renderIndividualFinancialReport());$("individualFinancialCode").addEventListener("keydown",e=>{if(e.key==="Enter")renderIndividualFinancialReport()});
 $("runMarketCandidateScan").addEventListener("click",runMarketCandidateScan);
 $("addCurrentToWatchlist").addEventListener("click",()=>{if(currentCode){addWatchlistCode(currentCode);$("marketScanStatus").textContent=currentCode+" 已加入观察名单"}else $("marketScanStatus").textContent="请先搜索并选择一只股票"});
 $("marketScanList").addEventListener("click",e=>{const open=e.target.closest("[data-scan-open]"),add=e.target.closest("[data-scan-add]");if(open)selectStock(open.dataset.scanOpen,"");if(add){addWatchlistCode(add.dataset.scanAdd);add.textContent="已关注";}});
