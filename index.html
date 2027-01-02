@@ -994,7 +994,7 @@ function calculateValuationMetrics(stock,marketCap,price){
  const ttmProfit=valuationFlowTTM(stock.valuationIncome,"PARENT_NETPROFIT");
  const ttmRevenue=valuationFlowTTM(stock.valuationIncome,"TOTAL_OPERATE_INCOME",["OPERATE_INCOME"]);
  const balance=(stock.valuationBalance||[]).slice().sort((a,b)=>String(b.REPORT_DATE||"").localeCompare(String(a.REPORT_DATE||"")))[0]||{};
- const parentEquity=financialNumber(balance,["TOTAL_PARENT_EQUITY"]);
+ const parentEquity=financialNumber(balance,["TOTAL_PARENT_EQUITY","PARENT_EQUITY_BALANCE"]);
  const annual=Object.entries(stock.income||{}).filter(([year,row])=>/^20\d{2}$/.test(year)&&String(row.REPORT_DATE||"").endsWith("12-31")).sort((a,b)=>Number(b[0])-Number(a[0]));
  let growth=null;
  if(annual.length>=2){
@@ -1044,9 +1044,11 @@ async function renderValuationFallback(dataset,stock,stockKey,industryName,targe
  const secucode=stockKey, [income,balance]=await Promise.all([fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_GINCOME"),fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_GBALANCE")]);
  const liveStock={...stock,valuationDataVersion:1,valuationIncome:income,valuationBalance:balance,valuationCashflow:[],dividendEvents:[]};
  const marketCap=Number(quote.totalMarketCap),own=calculateValuationMetrics(liveStock,marketCap,Number(quote.price));
- updateInlineValuation({pe:own.pe??(Number.isFinite(quote.peTtmReported)&&quote.peTtmReported>0?quote.peTtmReported:null),pb:own.pb??(Number.isFinite(quote.pbReported)&&quote.pbReported>0?quote.pbReported:null),ps:own.ps,status:"行情快照 + 实时季度财报计算；行业均值待静态数据补齐"});
+ const quotePe=Number.isFinite(quote.peTtmReported)&&quote.peTtmReported>0?quote.peTtmReported:null,quotePb=Number.isFinite(quote.pbReported)&&quote.pbReported>0?quote.pbReported:null;
+ const shown={...own,pe:own.pe??quotePe,pb:own.pb??quotePb,peg:own.peg??(quotePe!==null&&own.growth!==null&&own.growth>0?quotePe/own.growth:null)};
+ updateInlineValuation({pe:shown.pe,pb:shown.pb,ps:shown.ps,status:"PE/PB优先财报计算，缺字段回退行情源；PS由TTM营收计算"});
  const keys=["pe","ps","pb","peg"],labels=["PE（TTM）","PS（TTM）","PB（最新报告期）","PEG（年报扣非利润增长）"];
- const cells=keys.map((key,i)=>'<tr><td style="padding:9px 7px;border-bottom:1px solid #263650">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+financialReportCell(own[key]??(key==="pe"?quote.peTtmReported:key==="pb"?quote.pbReported:null),"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">--</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">0</td></tr>').join("");
+ const cells=keys.map((key,i)=>'<tr><td style="padding:9px 7px;border-bottom:1px solid #263650">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+financialReportCell(shown[key],"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">--</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">0</td></tr>').join("");
  target.innerHTML='<table style="border-collapse:collapse;min-width:460px;width:100%;font-size:12px"><thead><tr><th style="text-align:left;padding:9px 7px">指标</th><th style="text-align:right;padding:9px 7px">个股</th><th style="text-align:right;padding:9px 7px">申万二级行业均值</th><th style="text-align:right;padding:9px 7px">样本数 n</th></tr></thead><tbody>'+cells+'</tbody></table><p class="industry-compare-note">当前先用最新季度报表计算个股 PE/PS/PB/PEG；同行均值待静态估值底表完成后开放。报告期：'+own.period+'。PE/PS按最近四个季度，PB按最新报告期归母权益；亏损、非正权益或缺少报告期数据不计算。此处为数据分析展示，不构成投资建议。</p>';
  status.textContent="个股估值已生成 · 行业均值等待全市场底表";
  source.textContent="行情：东方财富实时总市值/股价；财报：东方财富F10最新季度利润表与资产负债表；计算时间："+new Date().toLocaleString("zh-CN");
