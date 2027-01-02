@@ -91,7 +91,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
     hits, seen = [], set()
     all_terms = [term for values in LABELS.values() for term in values]
     all_patterns = [(term, label_pattern(term)) for term in all_terms]
-    year_re = re.compile(r"20\\d{2}")
+    year_re = re.compile(r"20\d{2}")
     for page_index, page in enumerate(doc):
         lines = [normalize(x) for x in page.get_text("text").splitlines()]
         lines = [x for x in lines if x]
@@ -137,7 +137,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                     unit = "百万元"
                 elif re.search(r"万元", context):
                     unit = "万元"
-                elif re.search(r"(?:单位|货币单位)\\s*[:：]?\\s*元|（元）", context):
+                elif re.search(r"(?:单位|货币单位)\s*[:：]?\s*元|（元）", context):
                     unit = "元"
                 elif field == "roe" and re.search(r"（%）|（%|%）：|收益率.*%", context):
                     unit = "percent"
