@@ -883,6 +883,16 @@ function financialReportCell(value,kind="money"){
  if(kind==="perShare")return n.toFixed(3)+"元/股";
  return (n/1e8).toFixed(2)+"亿";
 }
+let retailSssDatasetPromise=null;
+async function loadRetailSssDataset(){
+ if(!retailSssDatasetPromise){
+  retailSssDatasetPromise=fetch("./data/retail_sss.json?ts="+Date.now(),{cache:"no-store"})
+   .then(r=>{if(!r.ok)throw new Error("SSS数据文件不可用");return r.json()})
+   .then(data=>data&&data.records?data:{records:{}})
+   .catch(e=>{retailSssDatasetPromise=null;throw e});
+ }
+ return retailSssDatasetPromise;
+}
 async function renderIndividualFinancialReport(code){
  code=String(code||$("individualFinancialCode")?.value||currentCode||"").trim();
  if(!/^\d{6}$/.test(code)){
@@ -899,6 +909,14 @@ async function renderIndividualFinancialReport(code){
   if(!stock)throw new Error("底表中没有该股票记录");
   const years=(stock.commonYears||Object.keys(stock.income||{})).slice().sort();
   if(!years.length)throw new Error("没有可展示的年度记录");
+  const retailCompany=isComparableRetailIndustry(stock.industry);
+  let sssRecords={};
+  if(retailCompany){
+   try{
+    const sssDataset=await loadRetailSssDataset();
+    sssRecords=sssDataset.records?.[code+suffix]||{};
+   }catch(e){sssRecords={};}
+  }
   const rows=years.map(year=>{
    const income=stock.income?.[year]||{},main=stock.main?.[year]||{},cash=stock.cashflow?.[year]||{},dupont=stock.dupont?.[year]||{},extra=stock.supplementary?.[year]||{};
    const ocf=financialNumber(cash,["NETCASH_OPERATE"]),capex=financialNumber(cash,["CONSTRUCT_LONG_ASSET"]);
@@ -910,20 +928,19 @@ async function renderIndividualFinancialReport(code){
    const rdExpense=financialNumber(extra,["RESEARCH_EXPENSE"]);
    const revenue=financialNumber(extra,["OPERATE_INCOME"]);
    const rdRatio=rdExpense!==null&&revenue!==null&&revenue>0?rdExpense/revenue*100:null;
-   const sssRow=stock.sss?.[year]||{};
-   const sss=financialNumber(sssRow,["growth","SSS_YOY","SAME_STORE_SALES_GROWTH"]);
+   const sssRow=sssRecords?.[year]||{};
+   const sss=financialNumber(sssRow,["growth"]);
    return {year,dnp:financialNumber(income,["DEDUCT_PARENT_NETPROFIT"]),profit:financialNumber(income,["PARENT_NETPROFIT"]),roe:financialNumber(main,["ROEJQ"]),roic:financialNumber(main,["ROIC"]),ocf,capex,fcf,ncfps,adr,rdRatio,sss,em:financialNumber(dupont,["EQUITY_MULTIPLIER"])};
   });
   const status=stock.status||"unknown";
   $("individualFinancialStatus").textContent=status==="complete"?"接口字段完整 · 官方报告仍待逐项复核":status==="partial"?"部分字段缺失 · 不可视为完整财报":"数据未知或接口采集失败";
   $("individualFinancialSource").textContent="股票："+code+" · 数据集生成："+String(dataset.generatedAt||"未知")+" · 来源：东方财富财务报表接口（非交易所原始报告核验结果）";
-  const retailCompany=isComparableRetailIndustry(stock.industry);
   const headers=["报告年度","扣非归母净利","归母净利润","ROE","ROIC","经营现金流","NCFPS（元/股）","资产负债率","研发费用率"];
   if(retailCompany)headers.push("SSS同店销售同比");
   headers.push("资本开支","计算FCF","权益乘数");
   $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+headers.map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>{
    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),financialReportCell(r.roic,"percent"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),financialReportCell(r.rdRatio,"percent")];
-   if(retailCompany)cells.push(financialReportCell(r.sss,"percent"));
+   if(retailCompany)cells.push(r.sss===null?"未知":financialReportCell(r.sss,"percent"));
    cells.push(financialReportCell(r.capex),financialReportCell(r.fcf),financialReportCell(r.em,"ratio"));
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
   }).join("")+'</tbody></table>';
