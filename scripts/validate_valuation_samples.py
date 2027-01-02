@@ -56,20 +56,21 @@ def quote(code):
     market, ticker = code.split(".")
     secid = ("1" if market == "SH" else "0") + "." + ticker
     params = urllib.parse.urlencode({
-        "secid": secid, "fltt": "2", "invt": "2",
-        "fields": "f43,f57,f58,f86,f116,f164,f167",
+        "secids": secid, "fltt": "2", "invt": "2",
+        "fields": "f2,f12,f14,f20,f23,f115,f116,f162,f164,f167",
     })
-    payload = get_json("https://push2.eastmoney.com/api/qt/stock/get?" + params)
-    data = payload.get("data") or {}
-    if not data:
-        raise RuntimeError("quote endpoint returned no data")
+    payload = get_json("https://push2.eastmoney.com/api/qt/ulist.np/get?" + params)
+    rows = (payload.get("data") or {}).get("diff") or []
+    if not rows:
+        raise RuntimeError("quote list endpoint returned no rows")
+    data = rows[0]
     return {
-        "code": data.get("f57"), "name": data.get("f58"),
-        "price": num(data, "f43"), "totalMarketCap": num(data, "f116"),
-        "peTtmReported": num(data, "f164"), "pbReported": num(data, "f167"),
-        "quoteTime": data.get("f86"), "endpoint": "push2 /qt/stock/get",
+        "code": data.get("f12"), "name": data.get("f14"),
+        "price": num(data, "f2"), "totalMarketCap": num(data, "f116", "f20"),
+        "peTtmReported": num(data, "f164", "f115"), "peDynamicReported": num(data, "f162"),
+        "pbReported": num(data, "f167", "f23"),
+        "endpoint": "push2 /qt/ulist.np/get",
     }
-
 
 def statement_rows(code, suffix):
     errors = []
