@@ -73,7 +73,7 @@ def fetch_rows(secucode, report_name):
                 unique.setdefault(report_date, row)
             return [
                 {**{field: (float(row[field]) if finite(row.get(field)) else None) for field in (
-                    INCOME_FIELDS if report_name.endswith("GINCOME") else BALANCE_FIELDS
+                    INCOME_FIELDS if report_name.endswith(("GINCOME", "BINCOME", "IINCOME", "SINCOME")) else BALANCE_FIELDS
                 )}, "REPORT_DATE": report_date}
                 for report_date, row in list(unique.items())[:8]
             ]
@@ -85,19 +85,23 @@ def fetch_rows(secucode, report_name):
 
 
 def fetch_stock(item):
-    code, _stock = item
+    code, stock_meta = item
     code = str(code)
     if not re.match(r"^\d{6}\.(SH|SZ|BJ)$", code):
         return code, None, None, "invalid security code"
+    meta = stock_meta.get("industry") if isinstance(stock_meta, dict) else {}
+    meta = meta if isinstance(meta, dict) else {}
+    industry = " ".join(str(meta.get(k, "")) for k in ("l2", "l3"))
+    prefix = "B" if "银行" in industry else "I" if "保险" in industry else "S" if "证券" in industry else "G"
     income = balance = None
     errors = []
     try:
-        income = fetch_rows(code, "RPT_F10_FINANCE_GINCOME")
+        income = fetch_rows(code, f"RPT_F10_FINANCE_{prefix}INCOME")
     except Exception as exc:
         errors.append("income: " + str(exc)[:100])
     time.sleep(0.08)
     try:
-        balance = fetch_rows(code, "RPT_F10_FINANCE_GBALANCE")
+        balance = fetch_rows(code, f"RPT_F10_FINANCE_{prefix}BALANCE")
     except Exception as exc:
         errors.append("balance: " + str(exc)[:100])
     return code, income, balance, "; ".join(errors) if errors else None

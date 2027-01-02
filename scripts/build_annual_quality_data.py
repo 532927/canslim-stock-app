@@ -128,6 +128,18 @@ def is_heavy_asset_industry(meta):
     ))
 
 
+def financial_report_prefix(meta):
+    meta = meta if isinstance(meta, dict) else {}
+    industry = " ".join(str(meta.get(k, "")) for k in ("l2", "l3"))
+    if "银行" in industry:
+        return "B"
+    if "保险" in industry:
+        return "I"
+    if "证券" in industry:
+        return "S"
+    return "G"
+
+
 def process_stock(item):
     code, meta = item
     code = str(code)
@@ -140,7 +152,11 @@ def process_stock(item):
     result["returnField"] = return_field
     try:
         raw_rows = {}
-        for key, report_name in REPORTS.items():
+        prefix = financial_report_prefix(meta)
+        report_names = dict(REPORTS)
+        report_names["income"] = f"RPT_F10_FINANCE_{prefix}INCOME"
+        report_names["cashflow"] = f"RPT_F10_FINANCE_{prefix}CASHFLOW"
+        for key, report_name in report_names.items():
             if key == "income":
                 full_rows = fetch_report(secucode, report_name, annual_only=False)
                 rows = annual_rows(full_rows)
@@ -162,7 +178,8 @@ def process_stock(item):
         # downgrade the established annual-quality coverage or pass any filter.
         optional_rows = {}
         optional_status = {}
-        for key, report_name in OPTIONAL_REPORTS.items():
+        optional_reports = {"balance": f"RPT_F10_FINANCE_{prefix}BALANCE"}
+        for key, report_name in optional_reports.items():
             try:
                 if key == "balance":
                     full_balance_rows = fetch_report(secucode, report_name, annual_only=False)
