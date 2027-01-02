@@ -108,57 +108,77 @@ def _coordinate_rows(page):
 
 
 def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
-    """Map a row value to a year only through horizontal column coordinates."""
+    """Map the requested occurrence of a financial label to its aligned year column."""
     try:
         rows = _coordinate_rows(page)
     except (AttributeError, TypeError, ValueError):
         return None, [], "", "unmapped_coordinate_data_unavailable"
-    year_re = re.compile(r"20\d{2}")
+
+    year_re = re.compile(r"20\\d{2}")
+    needle = re.sub(r"\\s+", "", term)
     matching_rows = []
-    needle = re.sub(r"\s+", "", term)
     for index, row in enumerate(rows):
-        compact = re.sub(r"\s+", "", row["text"])
+        compact = re.sub(r"\\s+", "", row["text"])
         if needle in compact:
             matching_rows.append((index, row))
-    if occurrence_index >= len(matching_rows):
+    if occurrence_index < 0 or occurrence_index >= len(matching_rows):
         return None, [], "", "unmapped_coordinate_occurrence_not_found"
+
     index, row = matching_rows[occurrence_index]
-    compact = re.sub(r"\s+", "", row["text"])
+    compact = re.sub(r"\\s+", "", row["text"])
     pos = compact.find(needle)
-        # Locate the right edge of the label using word character spans.
-        consumed, label_right = 0, None
-        for word in row["words"]:
-            consumed += len(word["text"])
-            if consumed >= pos + len(re.sub(r"\s+", "", term)):
-                label_right = word["x1"]
-                break
-        if label_right is None:
-            continue
-        value_words = [w for w in row["words"] if w["x0"] >= label_right - 1 and NUMBER.fullmatch(w["text"])]
-        if not value_words:
-            continue
-        headers = []
-        for header in rows[max(0, index - 14):index]:
-            matches = [(int(m.group()), word) for word in header["words"]
-                       for m in year_re.finditer(word["text"])]
-            if len(matches) >= 2 and any(year == report_year for year, _ in matches):
-                headers.append((header["y"], matches))
-        if not headers:
-            continue
-        _, matches = headers[-1]
-        year_columns = [(year, (word["x0"] + word["x1"]) / 2) for year, word in matches]
-        selected = next((x for year, x in year_columns if year == report_year), None)
-        if selected is None:
-            continue
-        nearest = min(value_words, key=lambda word: abs((word["x0"] + word["x1"]) / 2 - selected))
-        # Require an actual horizontal alignment, not merely the nearest token.
-        tolerance = max(18.0, (page.rect.width if hasattr(page, "rect") else 600) * 0.045)
-        if abs((nearest["x0"] + nearest["x1"]) / 2 - selected) > tolerance:
-            continue
-        parsed = parse_number(nearest["text"])
-        if parsed:
-            return parsed, [year for year, _ in year_columns], row["text"], "coordinate_column_candidate"
-    return None, [], "", "unmapped_no_coordinate_aligned_year"
+    consumed, label_right = 0, None
+    for word in row["words"]:
+        consumed += len(word["text"])
+        if consumed >= pos + len(needle):
+            label_right = word["x1"]
+            break
+    if label_right is None:
+        return None, [], row["text"], "unmapped_label_coordinates"
+
+    value_words = [
+        word for word in row["words"]
+        if word["x0"] >= label_right - 1 and NUMBER.fullmatch(word["text"])
+    ]
+    if not value_words:
+        return None, [], row["text"], "unmapped_no_values_on_label_row"
+
+    headers = []
+    for header in rows[max(0, index - 14):index]:
+        matches = [
+            (int(match.group()), word)
+            for word in header["words"]
+            for match in year_re.finditer(word["text"])
+        ]
+        if len(matches) >= 2 and any(year == report_year for year, _ in matches):
+            headers.append((header["y"], matches))
+    if not headers:
+        return None, [], row["text"], "unmapped_no_matching_year_header"
+
+    _, matches = headers[-1]
+    year_columns = [
+        (year, (word["x0"] + word["x1"]) / 2)
+        for year, word in matches
+    ]
+    selected = next((x for year, x in year_columns if year == report_year), None)
+    if selected is None:
+        return None, [year for year, _ in year_columns], row["text"], "unmapped_requested_year_missing"
+
+    nearest = min(
+        value_words,
+        key=lambda word: abs((word["x0"] + word["x1"]) / 2 - selected)
+    )
+    tolerance = max(
+        18.0,
+        (page.rect.width if hasattr(page, "rect") else 600) * 0.045
+    )
+    if abs((nearest["x0"] + nearest["x1"]) / 2 - selected) > tolerance:
+        return None, [year for year, _ in year_columns], row["text"], "unmapped_no_coordinate_aligned_year"
+
+    parsed = parse_number(nearest["text"])
+    if not parsed:
+        return None, [year for year, _ in year_columns], row["text"], "unmapped_invalid_numeric_value"
+    return parsed, [year for year, _ in year_columns], row["text"], "coordinate_column_candidate"
 
 
 def extract_candidates(doc, field, terms, report_year, max_hits=30):
