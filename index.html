@@ -985,6 +985,8 @@ async function renderIndividualFinancialReport(code){
   const headers=["报告年度","扣非归母净利","归母净利润","ROE个股","ROE行业均值","ROIC个股","ROIC行业均值","经营现金流","NCFPS（元/股）","资产负债率个股","资产负债率行业均值","研发费用率个股","研发费用率行业均值","NPCC个股","NPCC行业均值","FCF/净利个股","FCF/净利行业均值","权益乘数个股","权益乘数行业均值"];
   if(retailCompany)headers.push("SSS增长率（同比，%）");
   headers.push("资本开支","计算FCF");
+  const latestPeerStats=rows[rows.length-1]?.industryAverage||{};
+  const peerCoverageNote="最新年度行业完整财务样本 "+(latestPeerStats.eligibleCompanies||0)+" 家（已剔除当前个股）；各指标实际参与均值计算的样本数以单元格 n 为准。";
   $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+headers.map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>{
    const ownFcfRatio=r.fcf!==null&&r.profit!==null&&r.profit>0?r.fcf/r.profit*100:null;
     const ownNpcc=r.ocf!==null&&r.profit!==null&&r.profit>0?r.ocf/r.profit*100:null;
@@ -992,7 +994,7 @@ async function renderIndividualFinancialReport(code){
    if(retailCompany)cells.push(renderSssCell(sssRecords?.[r.year]||{}));
    cells.push(financialReportCell(r.capex),financialReportCell(r.fcf));
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
-  }).join("")+'</tbody></table><p class="industry-compare-note">对照行业：'+comparisonIndustry+'（申万二级）。行业均值按相同年度、相同申万二级分类的完整数据公司等权计算，并排除正在查看的个股，避免个股自身拉高或拉低行业均值。每项指标单独统计有效样本数 n；缺失字段不按0填充。金额类指标不计算简单行业均值。</p>';
+  }).join("")+'</tbody></table><p class="industry-compare-note">对照行业：'+comparisonIndustry+'（申万二级）。'+peerCoverageNote+' 行业均值按相同年度、相同申万二级分类的完整数据公司等权计算，并排除正在查看的个股，避免个股自身拉高或拉低行业均值。每项指标单独统计有效样本数 n；缺失字段不按0填充。金额类指标不计算简单行业均值。</p>';
   const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","capex","em"].filter(k=>r[k]===null).length,0);
   $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；申万二级行业均值按完整状态样本等权计算；缺失字段数："+missing+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入；NPCC=经营活动现金流净额÷归母净利润。行业均值仅纳入数据状态完整且申万二级归属一致的公司，按每项指标有效样本独立等权平均。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
  }catch(e){
