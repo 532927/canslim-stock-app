@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data" / "financial_annual_quality.json"
 OUTPUT = ROOT / "data" / "annual_a_rule_validation.json"
+NAME_SOURCE = ROOT / "data" / "stock_names.json"
 MIN_GROWTH = 20.0
 MIN_RETURN = 17.0
 MIN_FCF_RATIO = 90.0
@@ -116,11 +117,15 @@ def main():
         return
     source = json.loads(SOURCE.read_text(encoding="utf-8"))
     stocks, counts = {}, {"pass": 0, "fail": 0, "unknown": 0}
+    names = {}
+    if NAME_SOURCE.exists():
+        name_payload = json.loads(NAME_SOURCE.read_text(encoding="utf-8"))
+        names = name_payload.get("names") or {}
     for code, stock in (source.get("stocks") or {}).items():
         result = evaluate_stock(stock)
         counts[result["status"]] += 1
         if result["status"] != "fail":
-            stocks[code] = {"name": stock.get("name"), **result}
+            stocks[code] = {"name": names.get(code) or stock.get("name"), **result}
     payload = {
         "schemaVersion": 1,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
