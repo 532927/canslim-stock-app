@@ -790,8 +790,8 @@ async function loadKline(){
 }
 function updateOhlcInfo(){
  if(!bars.length)return;
- const b=bars[bars.length-1],prev=bars.length>1?bars[bars.length-2].close:null,pct=prev?((b.close-prev)/prev*100):null,up=b.close>=b.open,color=up?"#ff7885":"#20d6a0",unit=/^68/.test(currentCode)?"股":"手";
- $("ohlcInfo").innerHTML='<span style="color:'+color+'">最新'+(period==="day"?"日K":"周K")+'（'+b.date+'）</span>　开盘 '+fmtQuote(b.open)+'　收盘 <b>'+fmtQuote(b.close)+'</b>　最高 '+fmtQuote(b.high)+'　最低 '+fmtQuote(b.low)+'　成交量 <b>'+formatVolumeAxis(b.volume||0)+unit+'</b>　涨跌幅 <b style="color:'+(pct>=0?"#ff7885":"#20d6a0")+'">'+(pct==null?"--":(pct>0?"+":"")+pct.toFixed(2)+"%")+'</b>';
+ const visibleEnd=Math.min(bars.length-1,viewStart+viewCount-1),b=bars[visibleEnd],prev=visibleEnd>0?bars[visibleEnd-1].close:null,pct=prev?((b.close-prev)/prev*100):null,up=b.close>=b.open,color=up?"#ff7885":"#20d6a0",unit=/^68/.test(currentCode)?"股":"手";
+ $("ohlcInfo").innerHTML='<span style="color:'+color+'">当前窗口末根'+(period==="day"?"日K":"周K")+'（'+b.date+'）</span>　开盘 '+fmtQuote(b.open)+'　收盘 <b>'+fmtQuote(b.close)+'</b>　最高 '+fmtQuote(b.high)+'　最低 '+fmtQuote(b.low)+'　成交量 <b>'+formatVolumeAxis(b.volume||0)+unit+'</b>　涨跌幅 <b style="color:'+(pct>=0?"#ff7885":"#20d6a0")+'">'+(pct==null?"--":(pct>0?"+":"")+pct.toFixed(2)+"%")+'</b>';
 }
 function drawEmpty(){const c=$("kchart"),ctx=c.getContext("2d"),dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);if(c.width!==pixelW)c.width=pixelW;if(c.height!==pixelH)c.height=pixelH;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);ctx.fillStyle="#8191a9";ctx.textAlign="center";ctx.font="14px sans-serif";ctx.fillText("输入股票代码，加载真实K线",w/2,h/2)}
 function formatVolumeAxis(value){
@@ -803,7 +803,7 @@ function formatVolumeAxis(value){
 }
 function drawChart(){
  const c=$("kchart"),ctx=c.getContext("2d"),dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);if(c.width!==pixelW)c.width=pixelW;if(c.height!==pixelH)c.height=pixelH;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
- const narrow=w<480,left=narrow?42:48,right=narrow?62:72,top=14,priceH=h*.67,volTop=h*.75,volH=h*.17,plotW=Math.max(40,w-left-right);viewCount=Math.max(1,Math.min(viewCount,bars.length));viewStart=Math.max(0,Math.min(viewStart,bars.length-viewCount));const start=viewStart,shown=bars.slice(start,start+viewCount),n=shown.length,step=plotW/n,candleW=Math.max(narrow?2.8:2,Math.min(12,step*.72)),chartX=i=>Math.max(left+candleW/2+1,Math.min(w-right-candleW/2-1,left+(i+.5)*step));
+ const narrow=w<480,left=narrow?42:48,right=narrow?62:72,top=14,priceH=h*.67,volTop=h*.75,volH=h*.17,plotW=Math.max(40,w-left-right);viewCount=Math.max(1,Math.min(viewCount,bars.length));viewStart=Math.max(0,Math.min(viewStart,bars.length-viewCount));const start=viewStart,shown=bars.slice(start,start+viewCount),n=shown.length,candleW=Math.max(narrow?2.8:2,Math.min(12,(plotW/Math.max(1,n))*.72)),plotLeft=left+candleW/2+1,plotRight=w-right-candleW/2-1,plotSpan=Math.max(1,plotRight-plotLeft),chartX=i=>n<=1?(plotLeft+plotRight)/2:plotLeft+i*plotSpan/(n-1);
  const end=start+viewCount,indicators=getChartIndicators(bars),ema20=indicators.ema20.slice(start,end),ema50=indicators.ema50.slice(start,end),ema200=indicators.ema200.slice(start,end);
  const scaleValues=[...shown.flatMap(x=>[x.low,x.high]),...ema20,...ema50,...ema200].filter(Number.isFinite);
  const min=Math.min(...scaleValues),max=Math.max(...scaleValues),pad=(max-min)*.06||Math.max(Math.abs(max)*.01,.01),lo=min-pad,hi=max+pad;
@@ -1722,12 +1722,12 @@ let stockDrawFrame=0;function scheduleStockDraw(){if(stockDrawFrame)return;stock
 const stockCanvas=$("kchart");
 stockCanvas.addEventListener("pointerdown",e=>{
  if(!bars.length)return;
- chartDrag={pointerId:e.pointerId,x:e.clientX,start:viewStart,count:viewCount,width:stockCanvas.clientWidth-58};
+ const narrow=stockCanvas.clientWidth<480,left=narrow?42:48,right=narrow?62:72,candleW=Math.max(narrow?2.8:2,Math.min(12,((stockCanvas.clientWidth-left-right)/Math.max(1,viewCount))*.72)),plotSpan=Math.max(1,stockCanvas.clientWidth-left-right-candleW-2);chartDrag={pointerId:e.pointerId,x:e.clientX,start:viewStart,count:viewCount,width:plotSpan};
  stockCanvas.classList.add("dragging");stockCanvas.setPointerCapture(e.pointerId);
 });
 stockCanvas.addEventListener("pointermove",e=>{
  if(!chartDrag||chartDrag.pointerId!==e.pointerId)return;
- const delta=e.clientX-chartDrag.x,step=chartDrag.width/chartDrag.count;
+ const delta=e.clientX-chartDrag.x,step=chartDrag.width/Math.max(1,chartDrag.count-1);
  viewStart=Math.max(0,Math.min(bars.length-viewCount,Math.round(chartDrag.start-delta/step)));
  scheduleStockDraw();
 });
