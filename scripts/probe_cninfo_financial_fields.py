@@ -87,8 +87,14 @@ def parse_number(token):
 def _coordinate_rows(page):
     """Group PyMuPDF words by baseline; retain x coordinates for column mapping."""
     words = page.get_text("words")
+    # PyMuPDF returns word tuples; unsupported test doubles/pages are unmappable.
+    if not isinstance(words, (list, tuple)):
+        return []
+    valid_words = [word for word in words
+                   if isinstance(word, (list, tuple)) and len(word) >= 5
+                   and isinstance(word[0], (int, float)) and isinstance(word[1], (int, float))]
     rows = []
-    for word in sorted(words, key=lambda item: (item[1], item[0])):
+    for word in sorted(valid_words, key=lambda item: (item[1], item[0])):
         x0, y0, x1, y1, token = word[:5]
         target = next((row for row in reversed(rows) if abs(row["y"] - y0) <= 3.0), None)
         if target is None:
