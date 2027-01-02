@@ -148,5 +148,70 @@ class ValuationFormulaTests(unittest.TestCase):
         self.assertEqual(completed_dividend_cash(events, as_of), 0)
 
 
+
+class OfficialReportFixtureTests(unittest.TestCase):
+    """Cross-check calculation formulas against 2026-12-31 public valuation snapshots.
+    All statement values below are RMB 100m; quote market caps are also RMB 100m.
+    """
+
+    def assert_valuation(self, cap, income_rows, balance_equity, expected):
+        profit = flow_ttm(income_rows, "PARENT_NETPROFIT")
+        revenue = flow_ttm(income_rows, "TOTAL_OPERATE_INCOME")
+        if revenue is None:
+            revenue = flow_ttm(income_rows, "OPERATE_INCOME")
+        self.assertIsNotNone(profit)
+        self.assertIsNotNone(revenue)
+        pe = cap / profit
+        ps = cap / revenue
+        pb = cap / balance_equity
+        self.assertAlmostEqual(pe, expected["pe"], delta=0.12)
+        self.assertAlmostEqual(ps, expected["ps"], delta=0.04)
+        self.assertAlmostEqual(pb, expected["pb"], delta=0.04)
+
+    def test_maotai_official_2026_q3_and_year_end_valuation(self):
+        rows = [
+            {"REPORT_DATE": "2026-09-30", "PARENT_NETPROFIT": 644.6742598195, "TOTAL_OPERATE_INCOME": 1309.7074364904},
+            {"REPORT_DATE": "2025-12-31", "PARENT_NETPROFIT": 823.2006710168, "TOTAL_OPERATE_INCOME": 1688.3810251479},
+            {"REPORT_DATE": "2025-09-30", "PARENT_NETPROFIT": 646.2674671218, "TOTAL_OPERATE_INCOME": 1284.5370765586},
+        ]
+        self.assert_valuation(19601.28, rows, 2712.0474054163, {"pe": 23.86, "ps": 11.44, "pb": 7.23})
+        annual = [
+            {"REPORT_DATE": "2025-12-31", "DEDUCT_PARENT_NETPROFIT": 822.9310765525},
+            {"REPORT_DATE": "2024-12-31", "DEDUCT_PARENT_NETPROFIT": 862.4090597742},
+        ]
+        self.assertLess(annual_adjusted_profit_growth(annual), 0)
+
+    def test_yunnan_baiyao_official_2026_q3_and_year_end_valuation(self):
+        rows = [
+            {"REPORT_DATE": "2026-09-30", "PARENT_NETPROFIT": 48.2235331920, "TOTAL_OPERATE_INCOME": 322.5706331553},
+            {"REPORT_DATE": "2025-12-31", "PARENT_NETPROFIT": 51.5348683891, "TOTAL_OPERATE_INCOME": 411.8699909031},
+            {"REPORT_DATE": "2025-09-30", "PARENT_NETPROFIT": 47.7711965747, "TOTAL_OPERATE_INCOME": 306.5421420901},
+        ]
+        self.assert_valuation(1038.62, rows, 402.6965006088, {"pe": 19.98, "ps": 2.43, "pb": 2.58})
+        annual = [
+            {"REPORT_DATE": "2025-12-31", "DEDUCT_PARENT_NETPROFIT": 48.6456840316},
+            {"REPORT_DATE": "2024-12-31", "DEDUCT_PARENT_NETPROFIT": 45.2305753823},
+        ]
+        growth = annual_adjusted_profit_growth(annual)
+        self.assertAlmostEqual(growth, 7.55, delta=0.02)
+        self.assertAlmostEqual(19.98 / growth, 2.65, delta=0.02)
+
+    def test_ping_an_official_2026_q3_and_year_end_valuation(self):
+        rows = [
+            {"REPORT_DATE": "2026-09-30", "PARENT_NETPROFIT": 966.45, "OPERATE_INCOME": 7281.34},
+            {"REPORT_DATE": "2025-12-31", "PARENT_NETPROFIT": 1347.78, "OPERATE_INCOME": 10505.06},
+            {"REPORT_DATE": "2025-09-30", "PARENT_NETPROFIT": 1328.56, "OPERATE_INCOME": 8329.40},
+        ]
+        cap = 56.66 * 181.08
+        self.assert_valuation(cap, rows, 10443.66, {"pe": 10.41, "ps": 1.08, "pb": 0.98})
+        annual = [
+            {"REPORT_DATE": "2025-12-31", "DEDUCT_PARENT_NETPROFIT": 1437.73},
+            {"REPORT_DATE": "2024-12-31", "DEDUCT_PARENT_NETPROFIT": 1173.92},
+        ]
+        growth = annual_adjusted_profit_growth(annual)
+        self.assertAlmostEqual(growth, 22.47, delta=0.02)
+        self.assertAlmostEqual(10.41 / growth, 0.46, delta=0.02)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
