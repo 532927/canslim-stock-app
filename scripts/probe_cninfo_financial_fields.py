@@ -124,9 +124,6 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
     if occurrence_index < 0 or occurrence_index >= len(matching_rows):
         return None, [], "", "unmapped_coordinate_occurrence_not_found"
 
-    if not rows:
-        return None, [], "", "unmapped_coordinate_data_unavailable"
-
     index, row = matching_rows[occurrence_index]
     compact = re.sub(r"\\s+", "", row["text"])
     pos = compact.find(needle)
