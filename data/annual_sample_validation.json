@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-02T12:20:46+00:00",
+  "datasetGeneratedAt": "2027-01-02T12:15:06Z",
+  "source": "https://datacenter.eastmoney.com/securities/api/data/v1/get",
+  "sampleCount": 3,
+  "samples": {
+    "600519.SH": {
+      "name": "贵州茅台",
+      "status": "pass",
+      "checks": {
+        "three_common_years": true,
+        "same_fiscal_period": true,
+        "DEDUCT_PARENT_NETPROFIT": true,
+        "ROEJQ": true,
+        "ROIC": true,
+        "EQUITY_MULTIPLIER": true,
+        "NETCASH_OPERATE": true,
+        "CONSTRUCT_LONG_ASSET": true
+      },
+      "derived2025": {
+        "FCF_RMB": 58394610072.94,
+        "FCF_to_parent_net_profit_pct": 70.93605742669308,
+        "NPCC_pct": 74.7353678822432
+      },
+      "reportDates": [
+        "2025-12-31",
+        "2025-12-31",
+        "2025-12-31",
+        "2025-12-31"
+      ]
+    },
+    "000538.SZ": {
+      "name": "云南白药",
+      "status": "pass",
+      "checks": {
+        "three_common_years": true,
+        "same_fiscal_period": true,
+        "DEDUCT_PARENT_NETPROFIT": true,
+        "ROEJQ": true,
+        "ROIC": true,
+        "EQUITY_MULTIPLIER": true,
+        "NETCASH_OPERATE": true,
+        "CONSTRUCT_LONG_ASSET": true
+      },
+      "derived2025": {
+        "FCF_RMB": 4120032270.5099998,
+        "FCF_to_parent_net_profit_pct": 79.94649834754243,
+        "NPCC_pct": 89.25401430563987
+      },
+      "reportDates": [
+        "2025-12-31",
+        "2025-12-31",
+        "2025-12-31",
+        "2025-12-31"
+      ]
+    },
+    "601318.SH": {
+      "name": "中国平安",
+      "status": "pass",
+      "checks": {
+        "three_common_years": true,
+        "same_fiscal_period": true,
+        "DEDUCT_PARENT_NETPROFIT": true,
+        "ROEJQ": true,
+        "ROIC": true,
+        "EQUITY_MULTIPLIER": true,
+        "NETCASH_OPERATE": true,
+        "CONSTRUCT_LONG_ASSET": true
+      },
+      "derived2025": {
+        "FCF_RMB": 650277000000.0,
+        "FCF_to_parent_net_profit_pct": 482.48007835106625,
+        "NPCC_pct": 488.6791612874505
+      },
+      "reportDates": [
+        "2025-12-31",
+        "2025-12-31",
+        "2025-12-31",
+        "2025-12-31"
+      ]
+    }
+  },
+  "status": "pass",
+  "failures": []
+}
