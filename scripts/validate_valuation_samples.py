@@ -21,12 +21,23 @@ HEADERS = {
 }
 
 
-def get_json(url):
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=25) as response:
-        if response.status != 200:
-            raise RuntimeError(f"HTTP {response.status}")
-        return json.loads(response.read().decode("utf-8-sig"))
+def get_json(url, attempts=5):
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=35) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status}")
+                payload = json.loads(response.read().decode("utf-8-sig"))
+                if not isinstance(payload, dict):
+                    raise RuntimeError("unexpected JSON response")
+                return payload
+        except Exception as exc:
+            last_error = exc
+            if attempt + 1 < attempts:
+                time.sleep(min(2 ** attempt, 12))
+    raise RuntimeError(f"source unavailable after {attempts} attempts: {last_error}")
 
 
 def num(row, *keys):
@@ -46,7 +57,7 @@ def quote(code):
     secid = ("1" if market == "SH" else "0") + "." + ticker
     params = urllib.parse.urlencode({
         "secid": secid, "fltt": "2", "invt": "2",
-        "fields": "f43,f57,f58,f86,f116,f162,f167",
+        "fields": "f43,f57,f58,f86,f116,f164,f167",
     })
     payload = get_json("https://push2.eastmoney.com/api/qt/stock/get?" + params)
     data = payload.get("data") or {}
@@ -55,7 +66,7 @@ def quote(code):
     return {
         "code": data.get("f57"), "name": data.get("f58"),
         "price": num(data, "f43"), "totalMarketCap": num(data, "f116"),
-        "peTtmReported": num(data, "f162"), "pbReported": num(data, "f167"),
+        "peTtmReported": num(data, "f164"), "pbReported": num(data, "f167"),
         "quoteTime": data.get("f86"), "endpoint": "push2 /qt/stock/get",
     }
 
