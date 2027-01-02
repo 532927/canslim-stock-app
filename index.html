@@ -1061,7 +1061,9 @@ async function fetchValuationStatementRows(secucode,reportName){
 async function renderValuationFallback(dataset,stock,stockKey,industryName,target,status,source){
  status.textContent="正在读取最新行情与季度报表，先生成个股估值…";
  const quoteMap=await fetchValuationQuotes([stockKey.slice(0,6)]),quote=quoteMap[stockKey.slice(0,6)]||{};
- const secucode=stockKey, [income,balance]=await Promise.all([fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_GINCOME"),fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_GBALANCE")]);
+ const secucode=stockKey,industryText=[stock.industry?.l2,stock.industry?.l3].filter(Boolean).join(" ");
+ const reportPrefix=/银行/.test(industryText)?"B":/保险/.test(industryText)?"I":/(证券|其他非银行金融)/.test(industryText)?"S":"G";
+ const [income,balance]=await Promise.all([fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_"+reportPrefix+"INCOME"),fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_"+reportPrefix+"BALANCE")]);
  const liveStock={...stock,valuationDataVersion:1,valuationIncome:income,valuationBalance:balance,valuationCashflow:[],dividendEvents:[]};
  const marketCap=Number(quote.totalMarketCap),own=calculateValuationMetrics(liveStock,marketCap,Number(quote.price));
  const quotePe=Number.isFinite(quote.peTtmReported)&&quote.peTtmReported>0?quote.peTtmReported:null,quotePb=Number.isFinite(quote.pbReported)&&quote.pbReported>0?quote.pbReported:null;
