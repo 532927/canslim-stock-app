@@ -930,10 +930,10 @@ function industryAverageForYear(dataset,industryName,year,excludeStockKey=""){
  const sums=Object.fromEntries(keys.map(k=>[k,0])),counts=Object.fromEntries(keys.map(k=>[k,0]));
  let eligibleCompanies=0;
  for(const [stockKey,peer] of Object.entries(dataset.stocks||{})){
-  if(stockKey===excludeStockKey||peer.status!=="complete"||String(peer.industry?.l2||"")!==industryName)continue;
+  if(stockKey===excludeStockKey||peer.status!=="complete"||String(peer.industry?.l2||"")!==industryName||!Array.isArray(peer.commonYears)||!peer.commonYears.includes(String(year)))continue;
   const income=peer.income?.[year]||{},main=peer.main?.[year]||{},cash=peer.cashflow?.[year]||{},dupont=peer.dupont?.[year]||{},extra=peer.supplementary?.[year]||{};
   const add=(key,value)=>{if(value!==null&&Number.isFinite(value)){sums[key]+=value;counts[key]++;}};
-  const hasYear=[income.REPORT_DATE,main.REPORT_DATE,cash.REPORT_DATE,dupont.REPORT_DATE].some(v=>String(v||"").startsWith(String(year)));
+  const hasYear=[income.REPORT_DATE,main.REPORT_DATE,cash.REPORT_DATE,dupont.REPORT_DATE].every(v=>String(v||"").slice(0,10)===String(year)+"-12-31");
   if(!hasYear)continue;
   eligibleCompanies++;
   add("roe",financialNumber(main,["ROEJQ"]));add("roic",financialNumber(main,["ROIC"]));
