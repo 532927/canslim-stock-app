@@ -34,6 +34,34 @@ def finite(value):
         return False
 
 
+def request_json(url, attempts=3):
+    encoded = urllib.parse.quote(url, safe="")
+    candidates = [
+        url,
+        "https://datacenter.eastmoney.com/api/data/v1/get?" + url.split("?", 1)[1],
+        "https://datacenter-web.eastmoney.com/api/data/v1/get?" + url.split("?", 1)[1],
+        "https://api.allorigins.win/raw?url=" + encoded,
+        "https://corsproxy.io/?url=" + encoded,
+    ]
+    last_error = "request failed"
+    for candidate in candidates:
+        for attempt in range(attempts if candidate == url else 1):
+            try:
+                request = urllib.request.Request(candidate, headers=HEADERS)
+                with urllib.request.urlopen(request, timeout=25) as response:
+                    if response.status != 200:
+                        raise RuntimeError(f"HTTP {response.status}")
+                    payload = json.loads(response.read().decode("utf-8-sig"))
+                if not isinstance(payload, dict):
+                    raise RuntimeError("unexpected JSON payload")
+                return payload
+            except Exception as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+                if attempt + 1 < attempts:
+                    time.sleep(min(2 ** attempt, 4))
+    raise RuntimeError(last_error)
+
+
 def fetch_rows(secucode, report_name):
     params = {
         "reportName": report_name,
@@ -47,45 +75,35 @@ def fetch_rows(secucode, report_name):
         "client": "PC",
     }
     url = BASE + "?" + urllib.parse.urlencode(params)
-    last_error = "request failed"
-    for attempt in range(RETRIES):
-        try:
-            request = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(request, timeout=25) as response:
-                if response.status != 200:
-                    raise RuntimeError(f"HTTP {response.status}")
-                payload = json.loads(response.read().decode("utf-8-sig"))
-            result = payload.get("result") or {}
-            rows = result.get("data")
-            if rows is None and isinstance(payload.get("data"), dict):
-                rows = payload["data"].get("data")
-            if rows is None and isinstance(payload.get("data"), list):
-                rows = payload["data"]
-            if not isinstance(rows, list) or not rows:
-                raise RuntimeError("empty or unexpected response")
-            clean = []
-            for row in rows:
-                report_date = str(row.get("REPORT_DATE") or row.get("REPORTDATE") or "")[:10]
-                if not re.match(r"^20\d{2}-\d{2}-\d{2}$", report_date):
-                    continue
-                clean.append((report_date, row))
-            clean.sort(key=lambda item: item[0], reverse=True)
-            unique = {}
-            for report_date, row in clean:
-                unique.setdefault(report_date, row)
-            return [
-                {**{field: (float(row[field]) if finite(row.get(field)) else None) for field in (
-                    INCOME_FIELDS if report_name.endswith(("GINCOME", "BINCOME", "IINCOME", "SINCOME"))
-                    else CASHFLOW_FIELDS if report_name.endswith(("GCASHFLOW", "BCASHFLOW", "ICASHFLOW", "SCASHFLOW"))
-                    else BALANCE_FIELDS
-                )}, "REPORT_DATE": report_date}
-                for report_date, row in list(unique.items())[:16]
-            ]
-        except Exception as exc:
-            last_error = f"{type(exc).__name__}: {exc}"
-            if attempt + 1 < RETRIES:
-                time.sleep(1.0 * (attempt + 1))
-    raise RuntimeError(last_error)
+    payload = request_json(url, attempts=RETRIES + 1)
+    result = payload.get("result") or {}
+    rows = result.get("data")
+    if rows is None and isinstance(payload.get("data"), dict):
+        rows = payload["data"].get("data")
+    if rows is None and isinstance(payload.get("data"), list):
+        rows = payload["data"]
+    if not isinstance(rows, list) or not rows:
+        raise RuntimeError("empty or unexpected response")
+    clean = []
+    for row in rows:
+        report_date = str(row.get("REPORT_DATE") or row.get("REPORTDATE") or "")[:10]
+        if not re.match(r"^20\d{2}-\d{2}-\d{2}$", report_date):
+            continue
+        clean.append((report_date, row))
+    clean.sort(key=lambda item: item[0], reverse=True)
+    unique = {}
+    for report_date, row in clean:
+        unique.setdefault(report_date, row)
+    field_set = (
+        INCOME_FIELDS if report_name.endswith(("GINCOME", "BINCOME", "IINCOME", "SINCOME"))
+        else CASHFLOW_FIELDS if report_name.endswith(("GCASHFLOW", "BCASHFLOW", "ICASHFLOW", "SCASHFLOW"))
+        else BALANCE_FIELDS
+    )
+    return [
+        {**{field: (float(row[field]) if finite(row.get(field)) else None) for field in field_set},
+         "REPORT_DATE": report_date}
+        for report_date, row in list(unique.items())[:16]
+    ]
 
 
 def fetch_dividends(secucode):
@@ -97,43 +115,33 @@ def fetch_dividends(secucode):
         "source": "HSF10", "client": "PC",
     }
     url = BASE + "?" + urllib.parse.urlencode(params)
-    last_error = "dividend response unavailable"
-    for attempt in range(RETRIES):
-        try:
-            request = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(request, timeout=25) as response:
-                payload = json.loads(response.read().decode("utf-8-sig"))
-            result = payload.get("result") or {}
-            rows = result.get("data")
-            if rows is None and isinstance(payload.get("data"), dict):
-                rows = payload["data"].get("data")
-            if rows is None and isinstance(payload.get("data"), list):
-                rows = payload["data"]
-            if not isinstance(rows, list):
-                raise RuntimeError("empty or unexpected dividend response")
-            out = []
-            for row in rows:
-                ex_date = str(row.get("EX_DIVIDEND_DATE") or "")[:10]
-                if not re.match(r"^20\d{2}-\d{2}-\d{2}$", ex_date):
-                    continue
-                out.append({
-                    "REPORT_DATE": str(row.get("REPORT_DATE") or "")[:10],
-                    "EX_DIVIDEND_DATE": ex_date,
-                    "EQUITY_RECORD_DATE": str(row.get("EQUITY_RECORD_DATE") or "")[:10],
-                    "NOTICE_DATE": str(row.get("NOTICE_DATE") or "")[:10],
-                    "PLAN_NOTICE_DATE": str(row.get("PLAN_NOTICE_DATE") or "")[:10],
-                    "PRETAX_BONUS_RMB": float(row["PRETAX_BONUS_RMB"]) if finite(row.get("PRETAX_BONUS_RMB")) else None,
-                    "DIVIDENT_RATIO": float(row["DIVIDENT_RATIO"]) if finite(row.get("DIVIDENT_RATIO")) else None,
-                    "TOTAL_SHARES": float(row["TOTAL_SHARES"]) if finite(row.get("TOTAL_SHARES")) else None,
-                    "ASSIGN_PROGRESS": str(row.get("ASSIGN_PROGRESS") or ""),
-                    "IMPL_PLAN_PROFILE": str(row.get("IMPL_PLAN_PROFILE") or ""),
-                })
-            return out
-        except Exception as exc:
-            last_error = f"{type(exc).__name__}: {exc}"
-            if attempt + 1 < RETRIES:
-                time.sleep(1.0 * (attempt + 1))
-    raise RuntimeError(last_error)
+    payload = request_json(url, attempts=RETRIES + 1)
+    result = payload.get("result") or {}
+    rows = result.get("data")
+    if rows is None and isinstance(payload.get("data"), dict):
+        rows = payload["data"].get("data")
+    if rows is None and isinstance(payload.get("data"), list):
+        rows = payload["data"]
+    if not isinstance(rows, list):
+        raise RuntimeError("empty or unexpected dividend response")
+    out = []
+    for row in rows:
+        ex_date = str(row.get("EX_DIVIDEND_DATE") or "")[:10]
+        if not re.match(r"^20\d{2}-\d{2}-\d{2}$", ex_date):
+            continue
+        out.append({
+            "REPORT_DATE": str(row.get("REPORT_DATE") or "")[:10],
+            "EX_DIVIDEND_DATE": ex_date,
+            "EQUITY_RECORD_DATE": str(row.get("EQUITY_RECORD_DATE") or "")[:10],
+            "NOTICE_DATE": str(row.get("NOTICE_DATE") or "")[:10],
+            "PLAN_NOTICE_DATE": str(row.get("PLAN_NOTICE_DATE") or "")[:10],
+            "PRETAX_BONUS_RMB": float(row["PRETAX_BONUS_RMB"]) if finite(row.get("PRETAX_BONUS_RMB")) else None,
+            "DIVIDENT_RATIO": float(row["DIVIDENT_RATIO"]) if finite(row.get("DIVIDENT_RATIO")) else None,
+            "TOTAL_SHARES": float(row["TOTAL_SHARES"]) if finite(row.get("TOTAL_SHARES")) else None,
+            "ASSIGN_PROGRESS": str(row.get("ASSIGN_PROGRESS") or ""),
+            "IMPL_PLAN_PROFILE": str(row.get("IMPL_PLAN_PROFILE") or ""),
+        })
+    return out
 
 
 def fetch_stock(item):
