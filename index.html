@@ -544,7 +544,7 @@ function drawMarketChart(canvas,allData){
  marketZoom[id]=count;marketViewStart[id]=Math.max(0,Math.min(marketViewStart[id]||0,allData.length-count));
  const start=marketViewStart[id],data=allData.slice(start,start+count),ctx=canvas.getContext("2d"),dpr=Math.min(devicePixelRatio||1,3),w=canvas.clientWidth,h=canvas.clientHeight;
  const pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);if(canvas.width!==pixelW)canvas.width=pixelW;if(canvas.height!==pixelH)canvas.height=pixelH;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#0d1726";ctx.fillRect(0,0,w,h);
- const left=49,right=48,top=12,bottom=30,pw=Math.max(40,w-left-right),ph=h-top-bottom,n=data.length,cw=Math.max(2.2,Math.min(12,(pw/Math.max(1,n))*.82)),plotLeft=left+cw/2+1,plotRight=w-right-cw/2-1,plotSpan=Math.max(1,plotRight-plotLeft),chartX=i=>n<=1?(plotLeft+plotRight)/2:plotLeft+i*plotSpan/(n-1);
+ const left=49,right=8,top=12,bottom=30,pw=Math.max(40,w-left-right),ph=h-top-bottom,n=data.length,cw=Math.max(2.2,Math.min(12,(pw/Math.max(1,n))*.82)),plotLeft=left+cw/2+1,plotRight=w-right-cw/2-1,plotSpan=Math.max(1,plotRight-plotLeft),chartX=i=>n<=1?(plotLeft+plotRight)/2:plotLeft+i*plotSpan/(n-1);
  const indicators=getChartIndicators(allData),e20=indicators.ema20.slice(start,start+n),e50=indicators.ema50.slice(start,start+n),e200=indicators.ema200.slice(start,start+n);
  const bollUpper=indicators.boll.upper.slice(start,start+n),bollMid=indicators.boll.mid.slice(start,start+n),bollLower=indicators.boll.lower.slice(start,start+n);
  const vals=[];data.forEach(x=>vals.push(x.low,x.high));[e20,e50,e200,bollUpper,bollMid,bollLower].forEach(a=>a.forEach(v=>{if(v!==null)vals.push(v)}));
@@ -591,7 +591,7 @@ function enableMarketPan(){
   if(canvas.dataset.panReady)return;canvas.dataset.panReady="1";
   canvas.addEventListener("pointerdown",e=>{
    const data=marketChartData[canvas.id];if(!data||!data.length)return;
-   marketDrags[canvas.id]={pointerId:e.pointerId,x:e.clientX,start:marketViewStart[canvas.id]||0,count:marketZoom[canvas.id]||100,width:Math.max(1,canvas.clientWidth-49-48-4)};
+   marketDrags[canvas.id]={pointerId:e.pointerId,x:e.clientX,start:marketViewStart[canvas.id]||0,count:marketZoom[canvas.id]||100,width:Math.max(1,canvas.clientWidth-49-8-4)};
    canvas.classList.add("dragging");canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove",e=>{
