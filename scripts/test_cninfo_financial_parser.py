@@ -33,6 +33,24 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(mapped["value"], 360403)
         self.assertEqual(status, "coordinate_column_candidate")
 
+    def test_roe_rejects_calendar_year_and_implausible_values(self):
+        from scripts.probe_cninfo_financial_fields import validate_coordinate_candidate
+        mapped, status = validate_coordinate_candidate(
+            {"value": 2025.0, "raw": "2025"}, "2025 18.5 16.2", "roe"
+        )
+        self.assertIsNone(mapped)
+        self.assertEqual(status, "unmapped_roe_matches_calendar_year")
+        mapped, status = validate_coordinate_candidate(
+            {"value": 145.0, "raw": "145"}, "145 18.5", "roe"
+        )
+        self.assertIsNone(mapped)
+        self.assertEqual(status, "unmapped_implausible_roe_value")
+        mapped, status = validate_coordinate_candidate(
+            {"value": 18.5, "raw": "18.5"}, "18.5 16.2", "roe"
+        )
+        self.assertEqual(mapped["value"], 18.5)
+        self.assertEqual(status, "coordinate_column_candidate")
+
     def test_unit_requires_explicit_nearby_table_marker(self):
         from scripts.probe_cninfo_financial_fields import infer_unit
         lines = ["财务报表", "单位：人民币元", "归属于母公司股东的净利润"]
