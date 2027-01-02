@@ -21,23 +21,29 @@ HEADERS = {
 }
 
 
-def get_json(url, attempts=5):
+def get_json(url, attempts=2):
     last_error = None
-    for attempt in range(attempts):
-        try:
-            req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=35) as response:
-                if response.status != 200:
-                    raise RuntimeError(f"HTTP {response.status}")
-                payload = json.loads(response.read().decode("utf-8-sig"))
-                if not isinstance(payload, dict):
-                    raise RuntimeError("unexpected JSON response")
-                return payload
-        except Exception as exc:
-            last_error = exc
-            if attempt + 1 < attempts:
-                time.sleep(min(2 ** attempt, 12))
-    raise RuntimeError(f"source unavailable after {attempts} attempts: {last_error}")
+    encoded = urllib.parse.quote(url, safe="")
+    candidates = [url, "https://api.allorigins.win/raw?url=" + encoded,
+        "https://corsproxy.io/?url=" + encoded,
+        "https://api.codetabs.com/v1/proxy?quest=" + encoded,
+        "https://proxy.cors.dev/" + url]
+    for candidate in candidates:
+        for attempt in range(attempts):
+            try:
+                req = urllib.request.Request(candidate, headers=HEADERS)
+                with urllib.request.urlopen(req, timeout=25) as response:
+                    if response.status != 200:
+                        raise RuntimeError(f"HTTP {response.status}")
+                    payload = json.loads(response.read().decode("utf-8-sig"))
+                    if not isinstance(payload, dict):
+                        raise RuntimeError("unexpected JSON response")
+                    return payload
+            except Exception as exc:
+                last_error = exc
+                if attempt + 1 < attempts:
+                    time.sleep(1 + attempt)
+    raise RuntimeError(f"source unavailable after proxy retries: {last_error}")
 
 
 def num(row, *keys):
@@ -58,19 +64,28 @@ def quote(code):
     params = urllib.parse.urlencode({
         "secid": secid, "fields": "f43,f57,f58,f86,f116,f164,f167",
     })
-    try:
-        payload = get_json("https://push2.eastmoney.com/api/qt/stock/get?" + params, attempts=2)
-        data = payload.get("data") or {}
-        if data and num(data, "f116"):
-            return {
-                "code": data.get("f57"), "name": data.get("f58"),
-                "price": (num(data, "f43") or 0) / 100,
-                "totalMarketCap": num(data, "f116"),
-                "peTtmReported": num(data, "f164"), "pbReported": num(data, "f167"),
-                "quoteTime": data.get("f86"), "endpoint": "Eastmoney push2 /qt/stock/get",
-            }
-    except Exception:
-        pass
+    quote_urls = [
+        ("https://push2.eastmoney.com/api/qt/stock/get?" + params, "Eastmoney /qt/stock/get"),
+        ("https://push2.eastmoney.com/api/qt/ulist.np/get?" + urllib.parse.urlencode({"secids": secid, "fltt": "2", "invt": "2", "fields": "f2,f12,f14,f116,f164,f167"}), "Eastmoney /qt/ulist.np/get"),
+    ]
+    for url, label in quote_urls:
+        try:
+            payload = get_json(url)
+            data = payload.get("data") or {}
+            if isinstance(data.get("diff"), list) and data["diff"]:
+                data = data["diff"][0]
+                price = num(data, "f2")
+                code_value, name_value = data.get("f12"), data.get("f14")
+            else:
+                price = (num(data, "f43") or 0) / 100
+                code_value, name_value = data.get("f57"), data.get("f58")
+            cap = num(data, "f116")
+            if cap and price:
+                return {"code": code_value, "name": name_value, "price": price,
+                    "totalMarketCap": cap, "peTtmReported": num(data, "f164"),
+                    "pbReported": num(data, "f167"), "endpoint": label}
+        except Exception:
+            continue
 
     # Tencent fallback: field 45 (index 44) is total market cap in RMB 100m.
     symbol = ("sh" if market == "SH" else "sz") + ticker
