@@ -79,6 +79,22 @@ class ParserTests(unittest.TestCase):
         mapped, _, _, _ = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping(page, "归属于母公司股东的净利润", 2024)
         self.assertEqual(mapped["value"], 90)
 
+    def test_rejects_repeated_year_header_tokens_as_ambiguous(self):
+        words = [
+            (100, 10, 130, 20, "2023年", 0, 0, 0),
+            (200, 10, 230, 20, "2023年", 0, 0, 0),
+            (300, 10, 330, 20, "2023年", 0, 0, 0),
+            (400, 10, 430, 20, "2023年", 0, 0, 0),
+            (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0),
+            (100, 30, 130, 40, "100", 0, 0, 0),
+            (200, 30, 230, 40, "90", 0, 0, 0),
+        ]
+        page = FakePage("repeated year columns", words)
+        mapper = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping
+        mapped, _, _, status = mapper(page, "归属于母公司股东的净利润", 2023)
+        self.assertIsNone(mapped)
+        self.assertEqual(status, "unmapped_no_matching_year_header")
+
     def test_no_coordinate_alignment_means_unknown(self):
         words = [(100, 10, 130, 20, "2025年", 0, 0, 0), (200, 10, 230, 20, "2024年", 0, 0, 0),
                  (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0),
