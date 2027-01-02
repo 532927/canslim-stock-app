@@ -114,8 +114,8 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
     except (AttributeError, TypeError, ValueError):
         return None, [], "", "unmapped_coordinate_data_unavailable"
 
-    year_re = re.compile(r"20\\d{2}")
-    needle = re.sub(r"\\s+", "", term)
+    year_re = re.compile(r"20\d{2}")
+    needle = re.sub(r"\s+", "", term)
     matching_rows = []
     for index, row in enumerate(rows):
         compact = re.sub(r"\\s+", "", row["text"])
