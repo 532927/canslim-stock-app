@@ -74,9 +74,20 @@ def main():
                         key: row.get(key) for key in matches
                         if key in row and row.get(key) is not None
                     })
+                annual_rows = [
+                    row for row in rows
+                    if str(row.get("REPORT_DATE") or row.get("REPORTDATE") or "")[:10].endswith("-12-31")
+                ]
+                annual_samples = []
+                for row in annual_rows[:4]:
+                    annual_samples.append({
+                        key: row.get(key) for key in matches
+                        if key in row and row.get(key) is not None
+                    })
                 evidence[code][kind] = {
                     "reportName": report, "rowCount": len(rows),
                     "candidateFields": matches, "sampleRows": sample_rows,
+                    "annualRowCount": len(annual_rows), "annualSamples": annual_samples,
                     "status": "response" if rows else "empty",
                 }
             except Exception as exc:
