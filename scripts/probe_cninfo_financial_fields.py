@@ -148,12 +148,15 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
     if label_right is None:
         return None, [], row["text"], "unmapped_label_coordinates"
 
-    value_words = [
-        word for word in row["words"]
+    # Annual reports frequently wrap long labels onto one baseline and put
+    # their numeric values on the next baseline. Keep a narrow local window;
+    # do not scan arbitrarily far into the next table.
+    local_value_words = [
+        word
+        for value_row in rows[index:min(len(rows), index + 5)]
+        for word in value_row["words"]
         if word["x0"] >= label_right - 1 and NUMBER.fullmatch(word["text"])
     ]
-    if not value_words:
-        return None, [], row["text"], "unmapped_no_values_on_label_row"
 
     headers = []
     for header in rows[max(0, index - 14):index]:
@@ -180,8 +183,10 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
     if selected is None:
         return None, [year for year, _ in year_columns], row["text"], "unmapped_requested_year_missing"
 
+    if not local_value_words:
+        return None, [year for year, _ in year_columns], row["text"], "unmapped_no_values_on_label_row"
     nearest = min(
-        value_words,
+        local_value_words,
         key=lambda word: abs((word["x0"] + word["x1"]) / 2 - selected)
     )
     tolerance = max(
