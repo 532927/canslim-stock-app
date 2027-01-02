@@ -5,6 +5,7 @@ on:
       - "scripts/validate_annual_a_rules.py"
       - ".github/workflows/validate-annual-a-rules.yml"
       - "data/financial_annual_quality.json"
+      - "data/stock_names.json"
   workflow_dispatch:
 permissions:
   contents: write
