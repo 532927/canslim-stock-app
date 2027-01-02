@@ -298,10 +298,10 @@ def validate_coordinate_candidate(mapped, row_text, field=None):
     value = mapped.get("value")
     if field == "roe":
         # A calendar year accidentally aligned to a percentage column is never ROE.
+        if value is not None and float(value).is_integer() and 1900 <= value <= 2100:
+            return None, "unmapped_roe_matches_calendar_year"
         if value is None or value < -100 or value > 100:
             return None, "unmapped_implausible_roe_value"
-        if float(value).is_integer() and 1900 <= value <= 2100:
-            return None, "unmapped_roe_matches_calendar_year"
     return mapped, "coordinate_column_candidate"
 
 
