@@ -58,13 +58,13 @@ def probe_sse(code, year):
         title = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
         # Inspect linked scripts for the real data endpoint; HTTP 200 alone is not proof of data.
         script_urls = [urllib.parse.urljoin(final_url, src) for src in
-                       re.findall(r"<script[^>]+src=['\\"]([^'\\"]+)['\\"]", html, re.I)]
+                       re.findall(r"""<script[^>]+src=["\']([^"\']+)["\']""", html, re.I)]
         script_evidence = []
         for js_url in script_urls[:18]:
             try:
                 js_status, js_raw, _, _ = request(js_url, timeout=20)
                 js = safe_text(js_raw)
-                hints = re.findall(r"[^'\\"]{0,100}(?:ajax|api|json|performance|report|company)[^'\\"]{0,120}", js, re.I)
+                hints = re.findall(r"""[^"\']{0,100}(?:ajax|api|json|performance|report|company)[^"\']{0,120}""", js, re.I)
                 if hints:
                     script_evidence.append({"url": js_url, "http": js_status, "bytes": len(js_raw), "endpointHints": hints[:12]})
             except Exception as js_exc:
