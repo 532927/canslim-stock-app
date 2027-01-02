@@ -1628,7 +1628,7 @@ function renderQuoteSnapshot(data,source,savedAt){
 }
 async function refreshInlineValuationQuoteFallback(code){
  try{
-  const quotes=await fetchValuationQuotes([code]);if(code!==currentCode)return;
+  const quotes=await fetchValuationQuotes([code]);if(code!==currentCode||String(inlineValuationState.status||"").includes("财报计算"))return;
   const quote=quotes[code]||{},pe=Number(quote.peTtmReported),pb=Number(quote.pbReported);
   updateInlineValuation({pe:Number.isFinite(pe)&&pe>0?pe:null,pb:Number.isFinite(pb)&&pb>0?pb:null,ps:null,status:"东方财富行情估值字段；PS等待季度财报计算"});
  }catch(error){if(code===currentCode)updateInlineValuation({status:"行情估值暂不可用；等待财报底表"});}
