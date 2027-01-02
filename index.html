@@ -35,7 +35,7 @@ canvas{display:block;width:100%;height:460px;touch-action:none;cursor:grab}canva
 .disclaimer-panel{border-color:#8b6a37;background:#211d18}
 .disclaimer-title{display:block;color:#ffe0a3;font-size:15px;font-weight:750;line-height:1.5;font-family:system-ui,"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif}
 .disclaimer-copy{color:#f0dfbd;line-height:1.7;margin-top:8px;font-family:system-ui,"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif}
-.sss-source{display:inline-block;margin-top:3px;color:#8fbaff;text-decoration:none;font-size:10px}.sss-source:focus,.sss-source:hover{text-decoration:underline;color:#c7dcff}
+.industry-compare-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0 8px;padding:10px;background:#101b2c;border:1px solid #263650;border-radius:10px}.industry-compare-tools label{font-size:12px;color:#b9c7da}.industry-compare-tools select{flex:1;min-width:160px;background:#0e1828;color:#fff;border:1px solid #344762;border-radius:9px;padding:10px;font-size:13px}.industry-compare-note{font-size:11px;color:#91a0b7;margin:5px 0 8px}.sss-source{display:inline-block;margin-top:3px;color:#8fbaff;text-decoration:none;font-size:10px}.sss-source:focus,.sss-source:hover{text-decoration:underline;color:#c7dcff}
 footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 @media(min-width:650px){body{padding-left:20px;padding-right:20px}.chart-wrap canvas{height:560px}}
 </style>
@@ -82,7 +82,7 @@ footer{color:#71819a;font-size:12px;text-align:center;padding:20px 0}
 <p class="notice">集中查看所选股票最近年度原始财务字段。金额单位统一换算为亿元展示；原始数据来自东方财富财务报表接口的静态采集结果。接口完整不等于已完成交易所年报逐项复核，因此本区明确展示来源与核验状态，未经官方报告核验的数据不作为最终筛选依据。</p>
 <div class="search"><input id="individualFinancialCode" type="search" maxlength="6" inputmode="numeric" placeholder="输入6位股票代码，如 600519"><button id="loadIndividualFinancialReport" type="button">读取财报</button></div>
 <div class="metric" style="margin-top:10px"><span class="muted">财报数据状态</span><b id="individualFinancialStatus">等待选择股票</b><span class="muted" id="individualFinancialSource">数据源、报告期和核验状态将在读取后显示。</span></div>
-<div id="individualFinancialTable" style="overflow-x:auto;margin-top:10px"><p class="notice">选择股票后显示年度扣非净利润、归母净利润、ROE、ROIC、经营现金流、资本开支、FCF及权益乘数。</p></div>
+<div class="industry-compare-tools"><label for="financialIndustryAverage">行业均值对比（申万二级）</label><select id="financialIndustryAverage" onchange="renderIndividualFinancialReport(currentCode)"><option value="">选择行业</option></select></div><div id="individualFinancialTable" style="overflow-x:auto;margin-top:10px"><p class="notice">选择股票后显示年度扣非净利润、归母净利润、ROE、ROIC、经营现金流、资本开支、FCF及权益乘数。</p></div>
 <p class="notice" id="individualFinancialNote">注意：当前先接入年度数据底表；季度报告、公告原文链接及逐字段官方年报交叉核验仍在建设中。缺失字段显示“未知”，不会自动补值。</p>
 </section>
 
@@ -906,6 +906,20 @@ async function loadRetailSssDataset(){
  }
  return retailSssDatasetPromise;
 }
+function industryAverageForYear(dataset,industryName,year){
+ const sums={roe:0,roic:0,fcfMargin:0,em:0},counts={roe:0,roic:0,fcfMargin:0,em:0};
+ for(const peer of Object.values(dataset.stocks||{})){
+  if(String(peer.industry?.l2||"")!==industryName)continue;
+  const income=peer.income?.[year]||{},main=peer.main?.[year]||{},cash=peer.cashflow?.[year]||{},dupont=peer.dupont?.[year]||{};
+  const add=(key,value)=>{if(value!==null&&Number.isFinite(value)){sums[key]+=value;counts[key]++;}};
+  add("roe",financialNumber(main,["ROEJQ"]));add("roic",financialNumber(main,["ROIC"]));
+  const ocf=financialNumber(cash,["NETCASH_OPERATE"]),capex=financialNumber(cash,["CONSTRUCT_LONG_ASSET"]),profit=financialNumber(income,["PARENT_NETPROFIT"]);
+  if(ocf!==null&&capex!==null&&profit!==null&&profit>0)add("fcfMargin",(ocf-Math.abs(capex))/profit*100);
+  add("em",financialNumber(dupont,["EQUITY_MULTIPLIER"]));
+ }
+ const avg={};for(const key of Object.keys(sums))avg[key]=counts[key]?sums[key]/counts[key]:null;
+ avg.counts=counts;return avg;
+}
 async function renderIndividualFinancialReport(code){
  code=String(code||$("individualFinancialCode")?.value||currentCode||"").trim();
  if(!/^\d{6}$/.test(code)){
@@ -921,6 +935,10 @@ async function renderIndividualFinancialReport(code){
   const stock=dataset.stocks?.[code+suffix];
   if(!stock)throw new Error("底表中没有该股票记录");
   const years=(stock.commonYears||Object.keys(stock.income||{})).slice().sort();
+   const industryNames=[...new Set(Object.values(dataset.stocks||{}).map(x=>String(x.industry?.l2||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-CN"));
+   const industrySelect=$("financialIndustryAverage"),stockIndustry=String(stock.industry?.l2||""),requestedIndustry=industrySelect?.value||stockIndustry;
+   if(industrySelect){industrySelect.innerHTML='<option value="">选择申万二级行业</option>'+industryNames.map(name=>'<option value="'+name+'">'+name+'</option>').join("");industrySelect.value=industryNames.includes(requestedIndustry)?requestedIndustry:(industryNames.includes(stockIndustry)?stockIndustry:"");}
+   const comparisonIndustry=industrySelect?.value||stockIndustry;
   if(!years.length)throw new Error("没有可展示的年度记录");
   const retailCompany=isComparableRetailIndustry(stock.industry);
   let sssRecords={};
@@ -945,14 +963,16 @@ async function renderIndividualFinancialReport(code){
    const sss=isVerifiedSssRecord(sssRow)?financialNumber(sssRow,["growth"]):null;
    return {year,dnp:financialNumber(income,["DEDUCT_PARENT_NETPROFIT"]),profit:financialNumber(income,["PARENT_NETPROFIT"]),roe:financialNumber(main,["ROEJQ"]),roic:financialNumber(main,["ROIC"]),ocf,capex,fcf,ncfps,adr,rdRatio,sss,em:financialNumber(dupont,["EQUITY_MULTIPLIER"])};
   });
-  const status=stock.status||"unknown";
+  rows.forEach(r=>{r.industryAverage=industryAverageForYear(dataset,comparisonIndustry,r.year);});
+   const status=stock.status||"unknown";
   $("individualFinancialStatus").textContent=status==="complete"?"接口字段完整 · 官方报告仍待逐项复核":status==="partial"?"部分字段缺失 · 不可视为完整财报":"数据未知或接口采集失败";
   $("individualFinancialSource").textContent="股票："+code+" · 数据集生成："+String(dataset.generatedAt||"未知")+" · 来源：东方财富财务报表接口（非交易所原始报告核验结果）";
-  const headers=["报告年度","扣非归母净利","归母净利润","ROE","ROIC","经营现金流","NCFPS（元/股）","资产负债率","研发费用率"];
+  const headers=["报告年度","扣非归母净利","归母净利润","ROE个股","ROE行业均值","ROIC个股","ROIC行业均值","经营现金流","NCFPS（元/股）","资产负债率","研发费用率","FCF/净利个股","FCF/净利行业均值","权益乘数个股","权益乘数行业均值"];
   if(retailCompany)headers.push("SSS增长率（同比，%）");
   headers.push("资本开支","计算FCF","权益乘数");
   $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+headers.map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>{
-   const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),financialReportCell(r.roic,"percent"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),financialReportCell(r.rdRatio,"percent")];
+   const ownFcfRatio=r.fcf!==null&&r.profit!==null&&r.profit>0?r.fcf/r.profit*100:null;
+    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),financialReportCell(r.industryAverage.roe,"percent"),financialReportCell(r.roic,"percent"),financialReportCell(r.industryAverage.roic,"percent"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),financialReportCell(r.rdRatio,"percent"),financialReportCell(ownFcfRatio,"percent"),financialReportCell(r.industryAverage.fcfMargin,"percent"),financialReportCell(r.em,"ratio"),financialReportCell(r.industryAverage.em,"ratio")];
    if(retailCompany)cells.push(renderSssCell(sssRecords?.[r.year]||{}));
    cells.push(financialReportCell(r.capex),financialReportCell(r.fcf),financialReportCell(r.em,"ratio"));
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
