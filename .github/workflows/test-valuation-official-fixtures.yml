@@ -1,0 +1,21 @@
+name: Test official valuation sample fixtures
+
+on:
+  push:
+    paths:
+      - "scripts/test_valuation_calculations.py"
+      - ".github/workflows/test-valuation-official-fixtures.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run deterministic valuation and official-report fixture tests
+        run: |
+          python -m py_compile scripts/test_valuation_calculations.py
+          python scripts/test_valuation_calculations.py
