@@ -30,7 +30,7 @@ canvas{display:block;width:100%;height:460px;touch-action:none;cursor:grab}canva
 .legend{display:flex;gap:13px;flex-wrap:wrap;font-size:11px;color:#aebbd0;padding:8px 9px}
 .legend span:before{content:"";display:inline-block;width:17px;height:3px;vertical-align:middle;margin-right:6px;background:var(--c);border-radius:3px}
 .info{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#91a0b7;margin-top:8px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.metric{background:#101b2c;padding:11px;border-radius:10px}.metric b{display:block;font-size:17px;margin-top:4px}.muted{font-size:12px;color:#91a0b7}.stock-quote-panel{display:block!important;width:100%;margin:10px 0 12px}.stock-quote-card{width:100%;box-sizing:border-box;background:#101b2c;border:1px solid #263b57;border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 14px}.stock-quote-main{min-width:0}.stock-quote-name{font-size:12px;color:#aebbd0;overflow-wrap:anywhere}.stock-quote-price{font-size:clamp(25px,7vw,34px);font-weight:800;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}.stock-quote-change{text-align:right;font-size:15px;font-weight:700;white-space:nowrap}.stock-quote-pct{font-size:19px;margin-top:5px}.stock-quote-details{grid-column:1/-1;border-top:1px solid #263b57;padding-top:8px;display:flex;gap:8px 14px;flex-wrap:wrap;font-size:12px;color:#aebbd0}.stock-quote-state{grid-column:1/-1;font-size:12px;color:#f0c36b}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.metric{background:#101b2c;padding:11px;border-radius:10px}.metric b{display:block;font-size:17px;margin-top:4px}.muted{font-size:12px;color:#91a0b7}.stock-quote-panel{display:block!important;width:100%;margin:10px 0 12px}.stock-quote-card{width:100%;box-sizing:border-box;background:#101b2c;border:1px solid #263b57;border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 14px}.stock-quote-main{min-width:0}.stock-quote-name{font-size:12px;color:#aebbd0;overflow-wrap:anywhere}.stock-quote-price{font-size:clamp(25px,7vw,34px);font-weight:800;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}.stock-quote-change{text-align:right;font-size:15px;font-weight:700;white-space:nowrap}.stock-quote-pct{font-size:19px;margin-top:5px}.stock-quote-details{grid-column:1/-1;border-top:1px solid #263b57;padding-top:8px;display:flex;gap:8px 14px;flex-wrap:wrap;font-size:12px;color:#aebbd0}.stock-quote-valuation{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap;align-items:center;border-top:1px solid #263b57;padding-top:8px;font-size:12px;color:#aebbd0}.stock-quote-valuation b{color:#f4f7fb;font-variant-numeric:tabular-nums}.stock-quote-valuation-note{width:100%;font-size:11px;color:#8292aa}.stock-quote-state{grid-column:1/-1;font-size:12px;color:#f0c36b}
 .notice{font-size:12px;color:#c6d2e3}.status{font-size:13px;color:#f2c879}
 .disclaimer-panel{border-color:#8b6a37;background:#211d18}
 .disclaimer-title{display:block;color:#ffe0a3;font-size:15px;font-weight:750;line-height:1.5;font-family:system-ui,"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif}
@@ -285,7 +285,8 @@ function selectStock(code,name){
  for(const key of ["C","A","S","L","I","N"])setCanSlimDimension(key,null,"正在分析当前个股；旧股票结果已清除。");
  $("code").value=(currentName?currentName+" (":"")+currentCode+(currentName?")":"");
  $("searchResults").classList.remove("show");
- $("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">正在读取该股票最新价格…</div></div>';
+ inlineValuationState={pe:null,pb:null,ps:null,status:"估值数据准备中"};
+ $("stockQuotePanel").innerHTML='<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">正在读取该股票最新价格…</div>'+inlineValuationMarkup()+'</div>';
  $("individualFinancialCode").value=currentCode;renderIndividualFinancialReport(currentCode);refreshQuotes();loadKline();industryRsAutoCode="";industryDataReady=false;renderSelectedSwIndustry();loadLeaderIndustry();if(!swIndustryMap)loadSwIndustryMap().catch(e=>{const box=$("selectedSwIndustry");box.innerHTML="<b>当前个股申万三级归属</b><span class=\"muted\">"+escapeIndustryText(e.message||"映射数据暂不可用")+"</span>"});
 }
 function renderSearchItems(items){
@@ -996,6 +997,7 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
  const target=$("valuationTable"),status=$("valuationStatus"),source=$("valuationSource");
  if(!target||!status)return;
  if(stock.valuationDataVersion!==1||!Array.isArray(stock.valuationIncome)||!Array.isArray(stock.valuationBalance)){
+  updateInlineValuation({pe:null,pb:null,ps:null,status:"估值财报底表尚未生成，暂不显示估算值"});
   status.textContent="估值数据尚未生成";
   target.innerHTML='<p class="notice">季度利润表与最新资产负债表的静态数据正在补建；底表更新前不展示估算值。</p>';
   return;
@@ -1005,6 +1007,7 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
   const allPeers=industryName&&industryName!=="未知"?Object.entries(dataset.stocks||{}).filter(([key,peer])=>key!==stockKey&&String(peer.industry?.l2||"")===industryName&&peer.valuationDataVersion===1&&Array.isArray(peer.valuationIncome)&&Array.isArray(peer.valuationBalance)&&!key.endsWith(".BJ")):[];
   const quoteMap=await fetchValuationQuotes([stockKey.slice(0,6),...allPeers.map(([key])=>key.slice(0,6))]);
   const ownMarketCap=Number(quoteMap[stockKey.slice(0,6)]?.totalMarketCap),own=calculateValuationMetrics(stock,ownMarketCap);
+  updateInlineValuation({pe:own.pe,pb:own.pb,ps:own.ps,status:"行情总市值 + 财报计算；缺字段显示 --"});
   const reason=(metric)=>{if(own[metric]!==null)return "";if(!Number.isFinite(ownMarketCap)||ownMarketCap<=0)return "行情总市值缺失";if(metric==="pe")return own.ttmProfit===null?"TTM归母净利润数据不完整":own.ttmProfit<=0?"TTM归母净利润非正数":"无法计算";if(metric==="ps")return own.ttmRevenue===null?"TTM营业总收入数据不完整":own.ttmRevenue<=0?"TTM营业总收入非正数":"无法计算";if(metric==="pb")return own.parentEquity===null?"最新报告期归母权益缺失":own.parentEquity<=0?"归母权益非正数":"无法计算";if(own.pe===null)return "PE无法计算";return own.growth===null?"缺少连续两个完整年报扣非净利润":own.growth<=0?"年报扣非净利润增长率非正数":"无法计算";};
   const peers=allPeers.map(([key,peer])=>({key,peer,metrics:calculateValuationMetrics(peer,Number(quoteMap[key.slice(0,6)]?.totalMarketCap))}))
    .filter(item=>own.period!=="未知"&&item.metrics.period===own.period);
@@ -1019,6 +1022,7 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
   status.textContent="估值计算完成 · 各指标有效样本独立统计";
   source.textContent="行情总市值来源：东方财富公开行情 f20；财报来源：季度利润表与最新资产负债表。行情读取时间："+new Date().toLocaleString("zh-CN");
  }catch(error){
+  updateInlineValuation({pe:null,pb:null,ps:null,status:"估值读取失败；请稍后刷新"});
   status.textContent="估值数据读取失败";
   target.innerHTML='<p class="notice">'+String(error.message||error).replace(/[<>]/g,"")+'；本次不展示不完整的估值均值。</p>';
  }
@@ -1603,11 +1607,15 @@ function quoteCard(q,label){
  const details="开 "+fmtQuote(q.open)+" · 高 "+fmtQuote(q.high)+" · 低 "+fmtQuote(q.low),turnover=q.amount>0?" · 额 "+(q.amount>=1e8?(q.amount/1e8).toFixed(2)+"亿":(q.amount/1e4).toFixed(0)+"万"):"";
  return '<div class="metric"><span class="muted">'+label+'</span><b style="color:'+color+'">'+fmtQuote(q.price)+'</b><span class="muted">'+change+' · '+pct+'</span><span class="muted">'+details+turnover+'</span></div>';
 }
+let inlineValuationState={pe:null,pb:null,ps:null,status:"估值数据准备中"};
+function formatInlineMultiple(value){return Number.isFinite(value)&&value>0?value.toFixed(2)+"倍":"--";}
+function inlineValuationMarkup(){return '<div class="stock-quote-valuation"><span>PE(TTM) <b>'+formatInlineMultiple(inlineValuationState.pe)+'</b></span><span>PB <b>'+formatInlineMultiple(inlineValuationState.pb)+'</b></span><span>PS(TTM) <b>'+formatInlineMultiple(inlineValuationState.ps)+'</b></span><span class="stock-quote-valuation-note">'+inlineValuationState.status+'；PB按最新报告期，PE/PS按滚动四季度</span></div>';}
+function updateInlineValuation(values){inlineValuationState={...inlineValuationState,...values};const node=document.querySelector("#stockQuotePanel .stock-quote-valuation");if(node)node.outerHTML=inlineValuationMarkup();}
 function stockQuoteCard(q,label){
  const up=Number(q.pct)>0,down=Number(q.pct)<0,color=up?"#f07878":down?"#35c99a":"#d5deea";
  const change=(q.change==null?"--":(q.change>0?"+":"")+fmtQuote(q.change)),pct=(q.pct==null?"--":(q.pct>0?"+":"")+fmtQuote(q.pct)+"%");
  const details="开 "+fmtQuote(q.open)+"　高 "+fmtQuote(q.high)+"　低 "+fmtQuote(q.low),turnover=q.amount>0?"　成交额 "+(q.amount>=1e8?(q.amount/1e8).toFixed(2)+"亿":(q.amount/1e4).toFixed(0)+"万"):"";
- return '<div class="stock-quote-card"><div class="stock-quote-main"><div class="stock-quote-name">'+label+'</div><div class="stock-quote-price" style="color:'+color+'">'+fmtQuote(q.price)+'</div></div><div class="stock-quote-change" style="color:'+color+'"><div>'+change+'</div><div class="stock-quote-pct">'+pct+'</div></div><div class="stock-quote-details">'+details+turnover+'</div></div>';
+ return '<div class="stock-quote-card"><div class="stock-quote-main"><div class="stock-quote-name">'+label+'</div><div class="stock-quote-price" style="color:'+color+'">'+fmtQuote(q.price)+'</div></div><div class="stock-quote-change" style="color:'+color+'"><div>'+change+'</div><div class="stock-quote-pct">'+pct+'</div></div><div class="stock-quote-details">'+details+turnover+'</div>'+inlineValuationMarkup()+'</div>';
 }
 function renderQuoteSnapshot(data,source,savedAt){
  const labels=indexQuoteDefs.map(x=>{const q=data[x.code];return q?quoteCard(q,x.name):'<div class="metric"><span class="muted">'+x.name+'</span><b>--</b><span class="muted">该数据源未返回</span></div>'});
