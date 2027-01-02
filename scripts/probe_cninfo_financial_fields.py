@@ -166,15 +166,30 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
             for match in year_re.finditer(word["text"])
         ]
         years = [year for year, _ in matches]
-        # Repeated year tokens often come from adjacent/overlaid tables or
-        # multi-column statements; their x positions are not a safe year map.
+        # First prefer explicit calendar-year columns when they are unique.
         if (len(matches) >= 2 and len(set(years)) == len(years)
                 and years.count(report_year) == 1):
-            headers.append((header["y"], matches))
+            headers.append((header["y"], "calendar_year", matches))
+            continue
+
+        # Cash-flow and balance-sheet statements commonly label columns as
+        # 本期金额/上期金额 rather than printing calendar years. In an annual
+        # report, 本期 maps to the report year and 上期 to the prior year.
+        period_columns = []
+        for word in header["words"]:
+            token = word["text"].replace(" ", "")
+            if re.search(r"本期(?:金额|数|发生额)?", token):
+                period_columns.append((report_year, word))
+            elif re.search(r"上期(?:金额|数|发生额)?", token):
+                period_columns.append((report_year - 1, word))
+        period_years = [year for year, _ in period_columns]
+        if (len(period_columns) >= 2 and len(set(period_years)) == len(period_years)
+                and report_year in period_years):
+            headers.append((header["y"], "current_prior_period", period_columns))
     if not headers:
         return None, [], row["text"], "unmapped_no_matching_year_header"
 
-    _, matches = headers[-1]
+    _, header_kind, matches = headers[-1]
     year_columns = [
         (year, (word["x0"] + word["x1"]) / 2)
         for year, word in matches
