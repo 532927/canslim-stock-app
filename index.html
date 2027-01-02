@@ -850,9 +850,9 @@ async function getTencentQuotes(codes){
 }
 async function getEastmoneyQuotes(codes){
  const secids=codes.map(c=>(indexQuoteDefs.some(x=>x.code===c)?"1":marketId(c))+"."+c).join(",");
- const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f2,f3,f4,f5,f6,f12,f13,f14,f17,f18,f20,f23,f115&secids="+secids;
+ const url="https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f2,f3,f4,f5,f6,f12,f13,f14,f17,f18,f20,f23,f115,f116,f162,f167,f168&secids="+secids;
  const r=await fetchThroughFreeProxy(url,15000),j=await r.json(),rows=j?.data?.diff||[];const out={};
- rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18),totalMarketCap:Number(x.f20),pbReported:Number(x.f23),peTtmReported:Number(x.f115)}});return out;
+ rows.forEach(x=>{out[String(x.f12)]={code:String(x.f12),name:x.f14,price:Number(x.f2),pct:Number(x.f3),change:Number(x.f4),volume:Number(x.f5),amount:Number(x.f6),open:Number(x.f17),prev:Number(x.f18),totalMarketCap:Number(x.f116)>0?Number(x.f116):Number(x.f20),pbReported:Number(x.f167)>0?Number(x.f167):Number(x.f23),peTtmReported:Number(x.f162)>0?Number(x.f162):Number(x.f115)}});return out;
 }
 function unwrapThs(raw){const i=raw.indexOf("("),j=raw.lastIndexOf(")");if(i>=0&&j>i){try{return JSON.parse(raw.slice(i+1,j))}catch(e){}}try{return JSON.parse(raw)}catch(e){return null}}
 async function getThsOne(code){
@@ -1030,13 +1030,33 @@ async function fetchValuationQuotes(codes){
  valuationQuoteCache={savedAt:Date.now(),quotes:{...valuationQuoteCache.quotes,...out}};
  return out;
 }
+async function fetchValuationStatementRows(secucode,reportName){
+ const params=new URLSearchParams({reportName,columns:"ALL",filter:'(SECUCODE="'+secucode+'")',pageNumber:"1",pageSize:"8",sortTypes:"-1",sortColumns:"REPORT_DATE",source:"HSF10",client:"PC"});
+ const response=await fetchThroughFreeProxy("https://datacenter.eastmoney.com/securities/api/data/v1/get?"+params.toString(),18000);
+ const json=await response.json(),rows=json?.result?.data||json?.data?.data||json?.data;
+ if(!Array.isArray(rows)||!rows.length)throw new Error(reportName+"季度报表暂不可用");
+ return rows.filter(row=>/^20\\d{2}-\\d{2}-\\d{2}$/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
+}
+
+async function renderValuationFallback(dataset,stock,stockKey,industryName,target,status,source){
+ status.textContent="正在读取最新行情与季度报表，先生成个股估值…";
+ const quoteMap=await fetchValuationQuotes([stockKey.slice(0,6)]),quote=quoteMap[stockKey.slice(0,6)]||{};
+ const secucode=stockKey, [income,balance]=await Promise.all([fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_GINCOME"),fetchValuationStatementRows(secucode,"RPT_F10_FINANCE_GBALANCE")]);
+ const liveStock={...stock,valuationDataVersion:1,valuationIncome:income,valuationBalance:balance,valuationCashflow:[],dividendEvents:[]};
+ const marketCap=Number(quote.totalMarketCap),own=calculateValuationMetrics(liveStock,marketCap,Number(quote.price));
+ updateInlineValuation({pe:own.pe??(Number.isFinite(quote.peTtmReported)&&quote.peTtmReported>0?quote.peTtmReported:null),pb:own.pb??(Number.isFinite(quote.pbReported)&&quote.pbReported>0?quote.pbReported:null),ps:own.ps,status:"行情快照 + 实时季度财报计算；行业均值待静态数据补齐"});
+ const keys=["pe","ps","pb","peg"],labels=["PE（TTM）","PS（TTM）","PB（最新报告期）","PEG（年报扣非利润增长）"];
+ const cells=keys.map((key,i)=>'<tr><td style="padding:9px 7px;border-bottom:1px solid #263650">'+labels[i]+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">'+financialReportCell(own[key]??(key==="pe"?quote.peTtmReported:key==="pb"?quote.pbReported:null),"ratio")+'</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">--</td><td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650">0</td></tr>').join("");
+ target.innerHTML='<table style="border-collapse:collapse;min-width:460px;width:100%;font-size:12px"><thead><tr><th style="text-align:left;padding:9px 7px">指标</th><th style="text-align:right;padding:9px 7px">个股</th><th style="text-align:right;padding:9px 7px">申万二级行业均值</th><th style="text-align:right;padding:9px 7px">样本数 n</th></tr></thead><tbody>'+cells+'</tbody></table><p class="industry-compare-note">当前先用最新季度报表计算个股 PE/PS/PB/PEG；同行均值待静态估值底表完成后开放。报告期：'+own.period+'。PE/PS按最近四个季度，PB按最新报告期归母权益；亏损、非正权益或缺少报告期数据不计算。此处为数据分析展示，不构成投资建议。</p>';
+ status.textContent="个股估值已生成 · 行业均值等待全市场底表";
+ source.textContent="行情：东方财富实时总市值/股价；财报：东方财富F10最新季度利润表与资产负债表；计算时间："+new Date().toLocaleString("zh-CN");
+}
 async function renderValuationComparison(dataset,stock,stockKey,industryName){
  const target=$("valuationTable"),status=$("valuationStatus"),source=$("valuationSource");
  if(!target||!status)return;
  if(stock.valuationDataVersion!==1||!Array.isArray(stock.valuationIncome)||!Array.isArray(stock.valuationBalance)){
-  updateInlineValuation({ps:null,status:"财报底表未生成；PE/PB显示行情源值，PS待财报计算"});
-  status.textContent="估值数据尚未生成";
-  target.innerHTML='<p class="notice">季度利润表与最新资产负债表的静态数据正在补建；底表更新前不展示估算值。</p>';
+  try{await renderValuationFallback(dataset,stock,stockKey,industryName,target,status,source);}
+  catch(error){updateInlineValuation({pe:null,pb:null,ps:null,status:"财报静态底表尚未生成，实时季度报表读取失败"});status.textContent="估值数据暂不可用";target.innerHTML='<p class="notice">实时季度财报读取失败：'+String(error.message||error).replace(/[<>]/g,"")+'。系统不会用不完整字段填充估值。</p>';}
   return;
  }
  status.textContent="正在计算个股与申万二级行业均值…";
