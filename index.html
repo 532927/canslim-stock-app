@@ -980,7 +980,7 @@ function completedDividendCashTTM(events){
  const now=Date.now(),cutoff=now-365*24*60*60*1000;
  let total=0,found=false;
  for(const event of events){
-  if(String(event.ASSIGN_PROGRESS||"").includes("实施分配")!==true)continue;
+  if(!String(event.ASSIGN_PROGRESS||"").includes("实施"))continue;
   const date=Date.parse(String(event.EX_DIVIDEND_DATE||"").slice(0,10)+"T00:00:00Z");
   const perTen=Number(event.PRETAX_BONUS_RMB),shares=Number(event.TOTAL_SHARES);
   if(!Number.isFinite(date)||date<cutoff||date>now||!Number.isFinite(perTen)||perTen<=0||!Number.isFinite(shares)||shares<=0)continue;
