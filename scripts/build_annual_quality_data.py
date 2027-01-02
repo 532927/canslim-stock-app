@@ -30,7 +30,7 @@ OPTIONAL_REPORTS = {
 }
 SUPPLEMENTARY_FIELDS = {
     "income": ("RESEARCH_EXPENSE", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME"),
-    "balance": ("SHARE_CAPITAL", "TOTAL_ASSETS", "TOTAL_LIABILITIES"),
+    "balance": ("SHARE_CAPITAL", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "TOTAL_PARENT_EQUITY", "TOTAL_EQUITY"),
 }
 REQUIRED = {
     "income": ("DEDUCT_PARENT_NETPROFIT", "PARENT_NETPROFIT"),
@@ -69,7 +69,7 @@ def annual_rows(rows):
     return {year: selected[year] for year in sorted(selected)[-3:]}
 
 
-def fetch_report(secucode, report_name):
+def fetch_report(secucode, report_name, annual_only=True):
     params = {
         "reportName": report_name,
         "columns": "ALL",
@@ -98,7 +98,7 @@ def fetch_report(secucode, report_name):
                 rows = obj["data"]
             if not isinstance(rows, list) or not rows:
                 raise RuntimeError("empty or unexpected response")
-            return annual_rows(rows)
+            return annual_rows(rows) if annual_only else rows
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
             if attempt + 1 < RETRIES:
@@ -141,7 +141,16 @@ def process_stock(item):
     try:
         raw_rows = {}
         for key, report_name in REPORTS.items():
-            rows = fetch_report(secucode, report_name)
+            if key == "income":
+                full_rows = fetch_report(secucode, report_name, annual_only=False)
+                rows = annual_rows(full_rows)
+                dated = sorted(full_rows, key=lambda row: str(row.get("REPORT_DATE") or row.get("REPORTDATE") or ""), reverse=True)
+                result["valuationIncome"] = [
+                    compact_row(row, ("PARENT_NETPROFIT", "DEDUCT_PARENT_NETPROFIT", "OPERATE_INCOME"))
+                    for row in dated[:8]
+                ]
+            else:
+                rows = fetch_report(secucode, report_name)
             raw_rows[key] = rows
             time.sleep(0.12)
             fields = REQUIRED[key]
@@ -155,7 +164,17 @@ def process_stock(item):
         optional_status = {}
         for key, report_name in OPTIONAL_REPORTS.items():
             try:
-                optional_rows[key] = fetch_report(secucode, report_name)
+                if key == "balance":
+                    full_balance_rows = fetch_report(secucode, report_name, annual_only=False)
+                    optional_rows[key] = annual_rows(full_balance_rows)
+                    dated_balance = sorted(full_balance_rows, key=lambda row: str(row.get("REPORT_DATE") or row.get("REPORTDATE") or ""), reverse=True)
+                    result["valuationBalance"] = [
+                        compact_row(row, ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL"))
+                        for row in dated_balance[:8]
+                    ]
+                    result["valuationBalanceStatus"] = "source_rows_available"
+                else:
+                    optional_rows[key] = fetch_report(secucode, report_name)
                 optional_status[key] = "available"
             except Exception as exc:
                 optional_rows[key] = {}
@@ -172,7 +191,7 @@ def process_stock(item):
                     row[field] = float(value) if finite(value) else None
             row["REPORT_DATE"] = f"{year}-12-31"
             supplementary[year] = row
-        result["supplementary"] = supplementary
+        result["valuationDataVersion"] = 1\n        result["supplementary"] = supplementary
         result["supplementaryStatus"] = optional_status
         year_sets = [set(result[key]) for key in REPORTS]
         common = sorted(set.intersection(*year_sets))[-3:] if year_sets else []
@@ -200,7 +219,7 @@ def process_stock(item):
 def save_checkpoint(stocks, universe_count, state):
     complete_count = sum(1 for x in stocks.values() if x.get("status") == "complete")
     payload = {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "buildState": state,
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "source": BASE,
@@ -246,7 +265,7 @@ def main():
                     code: value for code, value in previous["stocks"].items()
                     if code in universe and value.get("status") == "complete"
                     and isinstance(value.get("supplementary"), dict)
-                    and isinstance(value.get("supplementaryStatus"), dict)
+                    and isinstance(value.get("supplementaryStatus"), dict)\n                    and value.get("valuationDataVersion") == 1\n                    and isinstance(value.get("valuationIncome"), list)\n                    and isinstance(value.get("valuationBalance"), list)
                 }
                 print(f"Resuming from checkpoint: {len(results)} complete stocks retained")
         except Exception as exc:
