@@ -105,6 +105,23 @@ class ParserTests(unittest.TestCase):
         mapped, _, _, _ = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping(page, "归属于母公司股东的净利润", 2024)
         self.assertEqual(mapped["value"], 90)
 
+    def test_maps_current_and_prior_period_statement_columns(self):
+        words = [
+            (100, 10, 150, 20, "本期金额", 0, 0, 0),
+            (200, 10, 250, 20, "上期金额", 0, 0, 0),
+            (20, 30, 90, 40, "经营活动产生的现金流量净额", 0, 0, 0),
+            (100, 48, 140, 58, "12345", 0, 0, 0),
+            (200, 48, 240, 58, "10000", 0, 0, 0),
+        ]
+        page = FakePage("statement current prior columns", words)
+        mapper = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping
+        mapped, years, _, status = mapper(
+            page, "经营活动产生的现金流量净额", 2025
+        )
+        self.assertEqual(mapped["value"], 12345)
+        self.assertEqual(years, [2025, 2024])
+        self.assertEqual(status, "coordinate_column_candidate")
+
     def test_rejects_repeated_year_header_tokens_as_ambiguous(self):
         words = [
             (100, 10, 130, 20, "2023年", 0, 0, 0),
