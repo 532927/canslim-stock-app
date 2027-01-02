@@ -947,8 +947,9 @@ function industryAverageForYear(dataset,industryName,year,excludeStockKey=""){
   eligibleCompanies++;
   add("roe",financialNumber(main,["ROEJQ"]));add("roic",financialNumber(main,["ROIC"]));
   const ocf=financialNumber(cash,["NETCASH_OPERATE"]),capex=financialNumber(cash,["CONSTRUCT_LONG_ASSET"]),profit=financialNumber(income,["PARENT_NETPROFIT"]);
-  if(ocf!==null&&profit!==null&&profit>0)add("npcc",ocf/profit*100);
-  if(ocf!==null&&capex!==null&&profit!==null&&profit>0)add("fcfMargin",(ocf-Math.abs(capex))/profit*100);
+  const financialIndustry=/银行|保险|证券/.test(industryName);
+  if(!financialIndustry&&ocf!==null&&profit!==null&&profit>0)add("npcc",ocf/profit*100);
+  if(!financialIndustry&&ocf!==null&&capex!==null&&profit!==null&&profit>0)add("fcfMargin",(ocf-Math.abs(capex))/profit*100);
   const assets=financialNumber(extra,["TOTAL_ASSETS"]),liabilities=financialNumber(extra,["TOTAL_LIABILITIES"]);
   if(assets!==null&&assets>0&&liabilities!==null)add("adr",liabilities/assets*100);
   const rd=financialNumber(extra,["RESEARCH_EXPENSE"]),revenue=financialNumber(extra,["TOTAL_OPERATE_INCOME","OPERATE_INCOME"]);
@@ -1126,6 +1127,7 @@ async function renderIndividualFinancialReport(code){
   const years=(stock.commonYears||Object.keys(stock.income||{})).slice().sort();
    const industryNames=[...new Set(Object.values(dataset.stocks||{}).map(x=>String(x.industry?.l2||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-CN"));
    const industrySelect=$("financialIndustryAverage"),stockIndustry=String(stock.industry?.l2||""),requestedIndustry=industrySelect?.value||stockIndustry;
+   const financialSector=/银行|保险|证券/.test(stockIndustry);
    if(industrySelect){industrySelect.innerHTML='<option value="">选择申万二级行业</option>'+industryNames.map(name=>'<option value="'+name+'">'+name+'</option>').join("");industrySelect.value=industryNames.includes(requestedIndustry)?requestedIndustry:(industryNames.includes(stockIndustry)?stockIndustry:"");}
    const comparisonIndustry=industrySelect?.value||stockIndustry;
   if(!years.length)throw new Error("没有可展示的年度记录");
@@ -1142,7 +1144,7 @@ async function renderIndividualFinancialReport(code){
    const ocf=financialNumber(cash,["NETCASH_OPERATE"]),capex=financialNumber(cash,["CONSTRUCT_LONG_ASSET"]);
    const shares=financialNumber(extra,["SHARE_CAPITAL"]);
    const ncfps=ocf!==null&&shares!==null&&shares>0?ocf/shares:null;
-   const fcf=ocf!==null&&capex!==null?ocf-Math.abs(capex):null;
+   const fcf=!financialSector&&ocf!==null&&capex!==null?ocf-Math.abs(capex):null;
    const assets=financialNumber(extra,["TOTAL_ASSETS"]),liabilities=financialNumber(extra,["TOTAL_LIABILITIES"]);
    const adr=assets!==null&&assets>0&&liabilities!==null?liabilities/assets*100:null;
    const rdExpense=financialNumber(extra,["RESEARCH_EXPENSE","ME_RESEARCH_EXPENSE"]);
@@ -1150,8 +1152,8 @@ async function renderIndividualFinancialReport(code){
    const rdRatio=rdExpense!==null&&revenue!==null&&revenue>0?rdExpense/revenue*100:null;
    const sssRow=sssRecords?.[year]||{};
    const sss=isVerifiedSssRecord(sssRow)?financialNumber(sssRow,["growth"]):null;
-   const npcc=ocf!==null&&financialNumber(income,["PARENT_NETPROFIT"])>0?ocf/financialNumber(income,["PARENT_NETPROFIT"])*100:null;
-   const fcfRatio=fcf!==null&&financialNumber(income,["PARENT_NETPROFIT"])>0?fcf/financialNumber(income,["PARENT_NETPROFIT"])*100:null;
+   const npcc=!financialSector&&ocf!==null&&financialNumber(income,["PARENT_NETPROFIT"])>0?ocf/financialNumber(income,["PARENT_NETPROFIT"])*100:null;
+   const fcfRatio=!financialSector&&fcf!==null&&financialNumber(income,["PARENT_NETPROFIT"])>0?fcf/financialNumber(income,["PARENT_NETPROFIT"])*100:null;
    return {year,dnp:financialNumber(income,["DEDUCT_PARENT_NETPROFIT"]),profit:financialNumber(income,["PARENT_NETPROFIT"]),roe:financialNumber(main,["ROEJQ"]),roic:financialNumber(main,["ROIC"]),ocf,capex,fcf,ncfps,adr,rdRatio,npcc,fcfRatio,sss,em:financialNumber(dupont,["EQUITY_MULTIPLIER"])};
   });
   rows.forEach(r=>{r.industryAverage=industryAverageForYear(dataset,comparisonIndustry,r.year,code+suffix);});
@@ -1167,15 +1169,16 @@ async function renderIndividualFinancialReport(code){
   $("individualFinancialTable").innerHTML='<table style="border-collapse:collapse;min-width:760px;width:100%;font-size:12px"><thead><tr>'+headers.map(x=>'<th style="text-align:right;padding:9px 7px;border-bottom:1px solid #344762;white-space:nowrap">'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>{
    const ownFcfRatio=r.fcf!==null&&r.profit!==null&&r.profit>0?r.fcf/r.profit*100:null;
     const ownNpcc=r.ocf!==null&&r.profit!==null&&r.profit>0?r.ocf/r.profit*100:null;
-    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),industryAvgDisplay(r.industryAverage,"roe"),financialReportCell(r.roic,"percent"),industryAvgDisplay(r.industryAverage,"roic"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),industryAvgDisplay(r.industryAverage,"adr"),financialReportCell(r.rdRatio,"percent"),industryAvgDisplay(r.industryAverage,"rdRatio"),financialReportCell(ownNpcc,"percent"),industryAvgDisplay(r.industryAverage,"npcc"),financialReportCell(ownFcfRatio,"percent"),industryAvgDisplay(r.industryAverage,"fcfMargin"),financialReportCell(r.em,"ratio"),industryAvgDisplay(r.industryAverage,"em","ratio")];
+    const cells=[r.year+"年",financialReportCell(r.dnp),financialReportCell(r.profit),financialReportCell(r.roe,"percent"),industryAvgDisplay(r.industryAverage,"roe"),financialReportCell(r.roic,"percent"),industryAvgDisplay(r.industryAverage,"roic"),financialReportCell(r.ocf),financialReportCell(r.ncfps,"perShare"),financialReportCell(r.adr,"percent"),industryAvgDisplay(r.industryAverage,"adr"),financialReportCell(r.rdRatio,"percent"),industryAvgDisplay(r.industryAverage,"rdRatio"),financialSector?"不适用":financialReportCell(ownNpcc,"percent"),financialSector?"不适用":industryAvgDisplay(r.industryAverage,"npcc"),financialSector?"不适用":financialReportCell(ownFcfRatio,"percent"),financialSector?"不适用":industryAvgDisplay(r.industryAverage,"fcfMargin"),financialReportCell(r.em,"ratio"),industryAvgDisplay(r.industryAverage,"em","ratio")];
    if(retailCompany)cells.push(renderSssCell(sssRecords?.[r.year]||{}));
-   cells.push(financialReportCell(r.capex),financialReportCell(r.fcf));
+   cells.push(financialReportCell(r.capex),financialSector?"不适用":financialReportCell(r.fcf));
    return '<tr>'+cells.map(x=>'<td style="text-align:right;padding:9px 7px;border-bottom:1px solid #263650;white-space:nowrap">'+x+'</td>').join("")+'</tr>';
   }).join("")+'</tbody></table><p class="industry-compare-note">对照行业：'+comparisonIndustry+'（申万二级）。'+peerCoverageNote+' 行业均值按相同年度、相同申万二级分类的完整数据公司等权计算，并排除正在查看的个股，避免个股自身拉高或拉低行业均值。每项指标单独统计有效样本数 n；缺失字段不按0填充。金额类指标不计算简单行业均值。</p>';
-  const missing=rows.reduce((n,r)=>n+["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","npcc","fcfRatio","capex","fcf","em"].filter(k=>r[k]===null).length,0);
+  const missingKeys=["dnp","profit","roe","roic","ocf","ncfps","adr","rdRatio","npcc","fcfRatio","capex","fcf","em"].filter(k=>!financialSector||!["npcc","fcfRatio","fcf"].includes(k));
+  const missing=rows.reduce((n,r)=>n+missingKeys.filter(k=>r[k]===null).length,0);
   const coverageDefs=[["扣非净利","dnp"],["归母净利","profit"],["ROE","roe"],["ROIC","roic"],["经营现金流","ocf"],["NCFPS","ncfps"],["FCF","fcf"],["FCF/归母净利","fcfRatio"],["NPCC","npcc"],["资产负债率","adr"],["研发费用率","rdRatio"],["资本开支","capex"],["权益乘数","em"]];
-  const coverageText=coverageDefs.map(([label,key])=>label+" "+rows.filter(r=>r[key]!==null).length+"/"+rows.length).join("；");
-  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段总数："+missing+"。各指标有效覆盖（有效年度/展示年度）："+coverageText+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入；NPCC=经营活动现金流净额÷归母净利润。行业均值仅纳入数据状态完整且申万二级归属一致的公司，按每项指标有效样本独立等权平均。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
+  const coverageText=coverageDefs.filter(([label])=>!financialSector||!["FCF/归母净利","FCF"].includes(label)).map(([label,key])=>label+" "+rows.filter(r=>r[key]!==null).length+"/"+rows.length).join("；")+(financialSector?"；FCF、FCF/归母净利、NPCC：金融行业不适用":"");
+  $("individualFinancialNote").textContent="当前展示 "+rows.length+" 个年度；缺失字段总数："+missing+"。各指标有效覆盖（有效年度/展示年度）："+coverageText+"。FCF=经营现金流−资本开支（取绝对值）；NCFPS=经营活动现金流净额÷期末总股本；资产负债率=总负债÷总资产；研发费用率=研发费用÷营业收入；NPCC=经营活动现金流净额÷归母净利润。"+(financialSector?"金融行业经营现金流包含存贷款、保险及投资相关现金流，通用FCF、FCF/净利与NPCC不具可比性，故标记为不适用，不纳入行业均值。":"")+"行业均值仅纳入数据状态完整且申万二级归属一致的公司，按每项指标有效样本独立等权平均。"+(retailCompany?"SSS增长率=(本期可比门店销售额÷上年同期可比门店销售额−1)×100%，展示单位为%；只有同时具备HTTPS披露来源、报告期、可比门店范围和计算口径的记录才显示数值，并提供原文链接；未披露或证据不完整显示未知，不用公司总营收增速代替。":"SSS仅适用于实体零售等可比门店业务，本股票当前申万行业未识别为零售业，故不展示。")+"补充字段缺失时显示未知；字段值尚需与对应年度官方报告、公告原文及单位口径逐项核验。此表仅供数据研究，不构成投资建议。";
   await renderValuationComparison(dataset,stock,code+suffix,comparisonIndustry);
  }catch(e){
   $("individualFinancialStatus").textContent="读取失败 · "+(e.message||"未知错误");
