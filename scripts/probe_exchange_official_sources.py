@@ -20,6 +20,10 @@ SAMPLES = {
     "000858": {"name": "五粮液", "exchange": "SZSE"},
     "000538": {"name": "云南白药", "exchange": "SZSE"},
     "000001": {"name": "平安银行", "exchange": "SZSE"},
+    "688188": {"name": "待查询", "exchange": "SSE"},
+    "688578": {"name": "待查询", "exchange": "SSE"},
+    "920160": {"name": "待查询", "exchange": "BSE"},
+    "920206": {"name": "待查询", "exchange": "BSE"},
 }
 YEARS = (2023, 2024, 2025)
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -109,8 +113,8 @@ def resolve_cninfo_org(code):
 
 def cninfo_query(code, exchange):
     # CNINFO expects stock=<security code>,<resolved orgId>.
-    column = "sse" if exchange == "SSE" else "szse"
-    plate = "sh" if exchange == "SSE" else "sz"
+    column = {"SSE": "sse", "SZSE": "szse", "BSE": "bjse"}.get(exchange, "szse")
+    plate = {"SSE": "sh", "SZSE": "sz", "BSE": "bj"}.get(exchange, "sz")
     org = resolve_cninfo_org(code)
     if not org.get("orgId"):
         return {"status": "org_id_unresolved", "orgLookup": org, "annualReportsFound": 0}
