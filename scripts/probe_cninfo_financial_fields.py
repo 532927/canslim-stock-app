@@ -84,47 +84,77 @@ def parse_number(token):
         return None
 
 
-def extract_candidates(doc, field, terms, max_hits=30):
+def extract_candidates(doc, field, terms, report_year, max_hits=30):
+    """Extract row-local numeric candidates and map them only when a nearby
+    table header explicitly contains the report year. Never guess a column.
+    """
     hits, seen = [], set()
+    all_terms = [term for values in LABELS.values() for term in values]
+    all_patterns = [(term, label_pattern(term)) for term in all_terms]
+    year_re = re.compile(r"20\\d{2}")
     for page_index, page in enumerate(doc):
-        raw_text = page.get_text("text")
-        text = normalize(raw_text)
-        for term in terms:
-            for match in label_pattern(term).finditer(text):
-                # Keep the table row and nearby header, but don't treat every
-                # later number in a paragraph as a field value.
-                start = max(0, match.start() - 180)
-                end = min(len(text), match.end() + 190)
-                context = text[start:end]
-                tail = text[match.end():min(len(text), match.end() + 150)]
-                tokens = NUMBER.findall(tail)
-                numbers = []
-                for token in tokens[:8]:
-                    parsed = parse_number(token)
-                    if parsed:
-                        numbers.append(parsed)
-                key = (page_index + 1, term, context[:100])
+        lines = [normalize(x) for x in page.get_text("text").splitlines()]
+        lines = [x for x in lines if x]
+        for line_index, line in enumerate(lines):
+            for term in terms:
+                pattern = label_pattern(term)
+                match = pattern.search(line)
+                if not match:
+                    continue
+                # Collect only the label's row and immediate continuation lines.
+                row_parts = [line[match.end():].strip()]
+                for nxt in lines[line_index + 1:line_index + 4]:
+                    if any(p.search(nxt) for other, p in all_patterns if other != term):
+                        break
+                    if re.search(r"^(?:[一二三四五六七八九十]+[、.]|[（(][一二三四五六七八九十0-9]+[）)])", nxt):
+                        break
+                    row_parts.append(nxt)
+                row_text = " ".join(x for x in row_parts if x)
+                tokens = NUMBER.findall(row_text)[:12]
+                numbers = [v for token in tokens if (v := parse_number(token))]
+                # Find the closest preceding multi-year table header on this page.
+                header_years = []
+                header_line = ""
+                for prev in reversed(lines[max(0, line_index - 24):line_index]):
+                    years = [int(x) for x in year_re.findall(prev)]
+                    if report_year in years and len(years) >= 2:
+                        header_years, header_line = years, prev
+                        break
+                mapped = None
+                mapping_status = "unmapped_no_matching_year_header"
+                if header_years:
+                    year_index = header_years.index(report_year)
+                    if len(numbers) > year_index:
+                        mapped = numbers[year_index]
+                        mapping_status = "year_header_position_candidate"
+                    else:
+                        mapping_status = "year_header_found_but_row_values_insufficient"
+                context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
+                unit = "unknown"
+                if re.search(r"亿元", context):
+                    unit = "亿元"
+                elif re.search(r"百万元", context):
+                    unit = "百万元"
+                elif re.search(r"万元", context):
+                    unit = "万元"
+                elif re.search(r"(?:单位|货币单位)\\s*[:：]?\\s*元|（元）", context):
+                    unit = "元"
+                elif field == "roe" and re.search(r"（%）|（%|%）：|收益率.*%", context):
+                    unit = "percent"
+                key = (page_index + 1, term, line_index)
                 if key in seen:
                     continue
                 seen.add(key)
-                unit = "percent" if field == "roe" else (
-                    "unknown_currency_unit" if re.search(r"单位\s*[:：]?\s*元", context) else "unknown"
-                )
-                if re.search(r"单位\s*[:：]?\s*亿元|人民币亿元|（亿元）", context):
-                    unit = "亿元"
-                elif re.search(r"单位\s*[:：]?\s*万元|（万元）", context):
-                    unit = "万元"
-                elif re.search(r"单位\s*[:：]?\s*百万元|人民币百万元", context):
-                    unit = "百万元"
-                elif re.search(r"单位\s*[:：]?\s*元|（元）", context):
-                    unit = "元"
                 hits.append({
-                    "term": term, "page": page_index + 1,
-                    "matchedText": match.group(0),
-                    "numbersAfterLabel": numbers,
-                    "unitHint": unit,
-                    "context": context,
-                    "candidateStatus": "numeric_candidates_found" if numbers else "label_only",
+                    "term": term, "page": page_index + 1, "lineIndex": line_index,
+                    "matchedText": match.group(0), "rowText": row_text[:1200],
+                    "numbersAfterLabel": numbers, "unitHint": unit,
+                    "headerYears": header_years, "headerLine": header_line,
+                    "yearMappedCandidate": mapped,
+                    "mappingStatus": mapping_status,
+                    "context": context[:1800],
+                    "candidateStatus": "year_mapped_candidate" if mapped else (
+                        "numeric_candidates_found" if numbers else "label_only"),
                 })
                 if len(hits) >= max_hits:
                     return hits
@@ -134,7 +164,7 @@ def extract_candidates(doc, field, terms, max_hits=30):
 def main():
     source = json.loads(SOURCE.read_text(encoding="utf-8"))
     result = {
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "purpose": "Extract numeric candidates next to annual-report labels; not production scoring.",
         "sampleCount": len(source.get("stocks", {})),
@@ -187,7 +217,7 @@ def main():
         for key in LABELS
     }
     result["warnings"] = [
-        "Numeric candidates are retained with page/context; they are not automatically promoted to verified annual values.",
+        "Row-local numeric candidates are mapped only when a nearby multi-year header contains the requested report year; mapped values remain candidates until independently reconciled.",\n        "Year mapping assumes the PDF text extraction preserves the table column order; layout/column validation is still required.",
         "A table's first numeric token may be a prior-year comparator; verify year headers before use.",
         "ROIC is never substituted with ROE; absent ROIC remains unknown.",
         "Bank/financial-company cash flow and capital expenditure are not assumed comparable to industrial issuers.",
