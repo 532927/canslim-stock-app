@@ -73,7 +73,7 @@ class ParserTests(unittest.TestCase):
         doc = [FakePage("归属于母公司股东的净利润\n100 90 80")]
         hits = extract_candidates(doc, "parent_netprofit", ["归属于母公司股东的净利润"], 2025)
         self.assertIsNone(hits[0]["yearMappedCandidate"])
-        self.assertEqual(hits[0]["mappingStatus"], "unmapped_no_coordinate_aligned_year")
+        self.assertEqual(hits[0]["mappingStatus"], "unmapped_coordinate_data_unavailable")
 
 
 if __name__ == "__main__":
