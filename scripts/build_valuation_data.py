@@ -123,6 +123,7 @@ def fetch_dividends(secucode):
                     "NOTICE_DATE": str(row.get("NOTICE_DATE") or "")[:10],
                     "PLAN_NOTICE_DATE": str(row.get("PLAN_NOTICE_DATE") or "")[:10],
                     "PRETAX_BONUS_RMB": float(row["PRETAX_BONUS_RMB"]) if finite(row.get("PRETAX_BONUS_RMB")) else None,
+                    "DIVIDENT_RATIO": float(row["DIVIDENT_RATIO"]) if finite(row.get("DIVIDENT_RATIO")) else None,
                     "TOTAL_SHARES": float(row["TOTAL_SHARES"]) if finite(row.get("TOTAL_SHARES")) else None,
                     "ASSIGN_PROGRESS": str(row.get("ASSIGN_PROGRESS") or ""),
                     "IMPL_PLAN_PROFILE": str(row.get("IMPL_PLAN_PROFILE") or ""),
