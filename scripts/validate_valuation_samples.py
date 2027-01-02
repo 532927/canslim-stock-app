@@ -56,25 +56,55 @@ def quote(code):
     market, ticker = code.split(".")
     secid = ("1" if market == "SH" else "0") + "." + ticker
     params = urllib.parse.urlencode({
-        "secids": secid, "fltt": "2", "invt": "2",
-        "fields": "f2,f12,f14,f20,f23,f115,f116,f162,f164,f167",
+        "secid": secid, "fields": "f43,f57,f58,f86,f116,f164,f167",
     })
-    payload = get_json("https://push2.eastmoney.com/api/qt/ulist.np/get?" + params)
-    rows = (payload.get("data") or {}).get("diff") or []
-    if not rows:
-        raise RuntimeError("quote list endpoint returned no rows")
-    data = rows[0]
+    try:
+        payload = get_json("https://push2.eastmoney.com/api/qt/stock/get?" + params, attempts=2)
+        data = payload.get("data") or {}
+        if data and num(data, "f116"):
+            return {
+                "code": data.get("f57"), "name": data.get("f58"),
+                "price": (num(data, "f43") or 0) / 100,
+                "totalMarketCap": num(data, "f116"),
+                "peTtmReported": num(data, "f164"), "pbReported": num(data, "f167"),
+                "quoteTime": data.get("f86"), "endpoint": "Eastmoney push2 /qt/stock/get",
+            }
+    except Exception:
+        pass
+
+    # Tencent fallback: field 45 (index 44) is total market cap in RMB 100m.
+    symbol = ("sh" if market == "SH" else "sz") + ticker
+    req = urllib.request.Request("https://qt.gtimg.cn/q=" + symbol, headers={
+        "User-Agent": HEADERS["User-Agent"], "Referer": "https://gu.qq.com/",
+    })
+    with urllib.request.urlopen(req, timeout=20) as response:
+        raw = response.read().decode("gbk", errors="replace")
+    match = __import__("re").search(r'v_' + symbol + r'="([^"]*)"', raw)
+    if not match:
+        raise RuntimeError("Eastmoney and Tencent quote endpoints both unavailable")
+    fields = match.group(1).split("~")
+    if len(fields) < 46 or fields[2] != ticker:
+        raise RuntimeError("Tencent quote response has incomplete or mismatched fields")
+    cap_yi = num({"v": fields[44]}, "v")
+    price = num({"v": fields[3]}, "v")
+    if not cap_yi or not price:
+        raise RuntimeError("Tencent quote missing price or total market cap")
     return {
-        "code": data.get("f12"), "name": data.get("f14"),
-        "price": num(data, "f2"), "totalMarketCap": num(data, "f116", "f20"),
-        "peTtmReported": num(data, "f164", "f115"), "peDynamicReported": num(data, "f162"),
-        "pbReported": num(data, "f167", "f23"),
-        "endpoint": "push2 /qt/ulist.np/get",
+        "code": ticker, "name": fields[1], "price": price,
+        "totalMarketCap": cap_yi * 100_000_000,
+        "peTtmReported": num({"v": fields[39]}, "v"),
+        "endpoint": "Tencent qt.gtimg.cn fallback",
     }
+
 
 def statement_rows(code, suffix):
     errors = []
     industry_prefixes = ["G", "B", "I", "S"]
+    endpoints = [
+        BASE,
+        "https://datacenter.eastmoney.com/api/data/v1/get",
+        "https://datacenter-web.eastmoney.com/api/data/v1/get",
+    ]
     for prefix in industry_prefixes:
         report_name = "RPT_F10_FINANCE_" + prefix + suffix
         params = urllib.parse.urlencode({
@@ -84,21 +114,22 @@ def statement_rows(code, suffix):
             "sortTypes": "-1", "sortColumns": "REPORT_DATE",
             "source": "HSF10", "client": "PC",
         })
-        try:
-            payload = get_json(BASE + "?" + params)
-            result = payload.get("result") or {}
-            rows = result.get("data")
-            if rows is None and isinstance(payload.get("data"), dict):
-                rows = payload["data"].get("data")
-            if isinstance(rows, list):
-                rows = [r for r in rows if len(str(r.get("REPORT_DATE", ""))) >= 10]
-                if rows:
-                    rows.sort(key=lambda r: str(r.get("REPORT_DATE", "")), reverse=True)
-                    return report_name, rows, errors
-            errors.append(report_name + ": no rows")
-        except Exception as exc:
-            errors.append(report_name + ": " + str(exc)[:180])
-        time.sleep(0.15)
+        for endpoint in endpoints:
+            try:
+                payload = get_json(endpoint + "?" + params, attempts=2)
+                result = payload.get("result") or {}
+                rows = result.get("data")
+                if rows is None and isinstance(payload.get("data"), dict):
+                    rows = payload["data"].get("data")
+                if isinstance(rows, list):
+                    rows = [r for r in rows if len(str(r.get("REPORT_DATE", ""))) >= 10]
+                    if rows:
+                        rows.sort(key=lambda r: str(r.get("REPORT_DATE", "")), reverse=True)
+                        return report_name, rows, errors
+                errors.append(report_name + "@" + endpoint + ": no rows")
+            except Exception as exc:
+                errors.append(report_name + "@" + endpoint + ": " + str(exc)[:140])
+            time.sleep(0.1)
     return None, [], errors
 
 
@@ -179,7 +210,7 @@ def main():
     report = {
         "schemaVersion": 1,
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "source": "Eastmoney quote stock/get + F10 income/balance statements",
+        "source": "Eastmoney quote stock/get (Tencent quote fallback) + Eastmoney F10 statement endpoints",
         "formula": {
             "PE_TTM": "total market cap / (prior FY + current YTD - prior-year same-period YTD parent net profit)",
             "PS_TTM": "total market cap / same-period TTM operating revenue",
