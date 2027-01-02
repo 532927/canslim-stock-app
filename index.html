@@ -1035,7 +1035,7 @@ async function fetchValuationStatementRows(secucode,reportName){
  const response=await fetchThroughFreeProxy("https://datacenter.eastmoney.com/securities/api/data/v1/get?"+params.toString(),18000);
  const json=await response.json(),rows=json?.result?.data||json?.data?.data||json?.data;
  if(!Array.isArray(rows)||!rows.length)throw new Error(reportName+"季度报表暂不可用");
- return rows.filter(row=>/^20\\d{2}-\\d{2}-\\d{2}$/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
+ return rows.filter(row=>/^20\d{2}-\d{2}-\d{2}$/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
 }
 
 async function renderValuationFallback(dataset,stock,stockKey,industryName,target,status,source){
