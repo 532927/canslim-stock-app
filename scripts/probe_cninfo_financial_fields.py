@@ -253,6 +253,30 @@ def infer_unit(lines, line_index, field):
     return "unknown", ""
 
 
+
+def classify_statement_scope(page_text):
+    """Classify statement scope conservatively; unknown is never promoted."""
+    compact = re.sub(r"\s+", "", page_text)
+    parent_markers = (
+        "母公司资产负债表", "母公司利润表", "母公司现金流量表",
+        "母公司所有者权益变动表", "公司资产负债表", "公司利润表",
+        "公司现金流量表",
+    )
+    consolidated_markers = (
+        "合并资产负债表", "合并利润表", "合并现金流量表",
+        "合并所有者权益变动表",
+    )
+    has_parent = any(x in compact for x in parent_markers)
+    has_consolidated = any(x in compact for x in consolidated_markers)
+    if has_parent and not has_consolidated:
+        return "parent_only"
+    if has_consolidated and not has_parent:
+        return "consolidated"
+    if has_parent and has_consolidated:
+        return "mixed_or_ambiguous"
+    return "unknown"
+
+
 def extract_candidates(doc, field, terms, report_year, max_hits=30):
     """Extract label evidence; year mapping requires coordinate-aligned columns."""
     hits, seen = [], set()
@@ -284,6 +308,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 mapped, header_years, header_line, mapping_status = _coordinate_year_mapping(
                     page, term, int(report_year), occurrence_index)
                 context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
+                scope = classify_statement_scope(page.get_text("text"))
                 unit, unit_evidence = infer_unit(lines, line_index, field)
                 key = (page_index + 1, term, line_index)
                 if key in seen:
@@ -296,7 +321,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                     "unitEvidence": unit_evidence,
                     "headerYears": header_years, "headerLine": header_line,
                     "yearMappedCandidate": mapped, "mappingStatus": mapping_status,
-                    "context": context[:1800],
+                    "context": context[:1800], "statementScope": scope,
                     "candidateStatus": "coordinate_year_candidate" if mapped else (
                         "numeric_candidates_found" if numbers else "label_only"),
                 })
@@ -375,6 +400,7 @@ def main():
         "A table's first numeric token may be a prior-year comparator; verify year headers before use.",
         "ROIC is never substituted with ROE; absent ROIC remains unknown.",
         "Bank/financial-company cash flow and capital expenditure are not assumed comparable to industrial issuers.",
+        "Statement scope is classified per PDF page; parent-only, mixed, and unknown scopes are not production-eligible.",
         "No values from parent-only statements are silently mixed with consolidated statements.",
     ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
