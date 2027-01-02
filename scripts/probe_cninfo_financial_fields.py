@@ -84,14 +84,76 @@ def parse_number(token):
         return None
 
 
+def _coordinate_rows(page):
+    """Group PyMuPDF words by baseline; retain x coordinates for column mapping."""
+    words = page.get_text("words")
+    rows = []
+    for word in sorted(words, key=lambda item: (item[1], item[0])):
+        x0, y0, x1, y1, token = word[:5]
+        target = next((row for row in reversed(rows) if abs(row["y"] - y0) <= 3.0), None)
+        if target is None:
+            target = {"y": y0, "words": []}
+            rows.append(target)
+        target["words"].append({"x0": x0, "x1": x1, "text": str(token)})
+    for row in rows:
+        row["words"].sort(key=lambda item: item["x0"])
+        row["text"] = "".join(item["text"] for item in row["words"])
+    return rows
+
+
+def _coordinate_year_mapping(page, term, report_year):
+    """Map a row value to a year only through horizontal column coordinates."""
+    try:
+        rows = _coordinate_rows(page)
+    except (AttributeError, TypeError, ValueError):
+        return None, [], "", "unmapped_coordinate_data_unavailable"
+    year_re = re.compile(r"20\d{2}")
+    for index, row in enumerate(rows):
+        compact = re.sub(r"\s+", "", row["text"])
+        pos = compact.find(re.sub(r"\s+", "", term))
+        if pos < 0:
+            continue
+        # Locate the right edge of the label using word character spans.
+        consumed, label_right = 0, None
+        for word in row["words"]:
+            consumed += len(word["text"])
+            if consumed >= pos + len(re.sub(r"\s+", "", term)):
+                label_right = word["x1"]
+                break
+        if label_right is None:
+            continue
+        value_words = [w for w in row["words"] if w["x0"] >= label_right - 1 and NUMBER.fullmatch(w["text"])]
+        if not value_words:
+            continue
+        headers = []
+        for header in rows[max(0, index - 14):index]:
+            matches = [(int(m.group()), word) for word in header["words"]
+                       for m in year_re.finditer(word["text"])]
+            if len(matches) >= 2 and any(year == report_year for year, _ in matches):
+                headers.append((header["y"], matches))
+        if not headers:
+            continue
+        _, matches = headers[-1]
+        year_columns = [(year, (word["x0"] + word["x1"]) / 2) for year, word in matches]
+        selected = next((x for year, x in year_columns if year == report_year), None)
+        if selected is None:
+            continue
+        nearest = min(value_words, key=lambda word: abs((word["x0"] + word["x1"]) / 2 - selected))
+        # Require an actual horizontal alignment, not merely the nearest token.
+        tolerance = max(18.0, (page.rect.width if hasattr(page, "rect") else 600) * 0.045)
+        if abs((nearest["x0"] + nearest["x1"]) / 2 - selected) > tolerance:
+            continue
+        parsed = parse_number(nearest["text"])
+        if parsed:
+            return parsed, [year for year, _ in year_columns], row["text"], "coordinate_column_candidate"
+    return None, [], "", "unmapped_no_coordinate_aligned_year"
+
+
 def extract_candidates(doc, field, terms, report_year, max_hits=30):
-    """Extract row-local numeric candidates and map them only when a nearby
-    table header explicitly contains the report year. Never guess a column.
-    """
+    """Extract label evidence; year mapping requires coordinate-aligned columns."""
     hits, seen = [], set()
     all_terms = [term for values in LABELS.values() for term in values]
     all_patterns = [(term, label_pattern(term)) for term in all_terms]
-    year_re = re.compile(r"20\d{2}")
     for page_index, page in enumerate(doc):
         lines = [normalize(x) for x in page.get_text("text").splitlines()]
         lines = [x for x in lines if x]
@@ -101,7 +163,6 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 match = pattern.search(line)
                 if not match:
                     continue
-                # Collect only the label's row and immediate continuation lines.
                 row_parts = [line[match.end():].strip()]
                 for nxt in lines[line_index + 1:line_index + 4]:
                     if any(p.search(nxt) for other, p in all_patterns if other != term):
@@ -112,23 +173,8 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 row_text = " ".join(x for x in row_parts if x)
                 tokens = NUMBER.findall(row_text)[:12]
                 numbers = [v for token in tokens if (v := parse_number(token))]
-                # Find the closest preceding multi-year table header on this page.
-                header_years = []
-                header_line = ""
-                for prev in reversed(lines[max(0, line_index - 24):line_index]):
-                    years = [int(x) for x in year_re.findall(prev)]
-                    if report_year in years and len(years) >= 2:
-                        header_years, header_line = years, prev
-                        break
-                mapped = None
-                mapping_status = "unmapped_no_matching_year_header"
-                if header_years:
-                    year_index = header_years.index(report_year)
-                    if len(numbers) > year_index:
-                        mapped = numbers[year_index]
-                        mapping_status = "year_header_position_candidate"
-                    else:
-                        mapping_status = "year_header_found_but_row_values_insufficient"
+                mapped, header_years, header_line, mapping_status = _coordinate_year_mapping(
+                    page, term, int(report_year))
                 context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
                 unit = "unknown"
                 if re.search(r"亿元", context):
@@ -150,16 +196,14 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                     "matchedText": match.group(0), "rowText": row_text[:1200],
                     "numbersAfterLabel": numbers, "unitHint": unit,
                     "headerYears": header_years, "headerLine": header_line,
-                    "yearMappedCandidate": mapped,
-                    "mappingStatus": mapping_status,
+                    "yearMappedCandidate": mapped, "mappingStatus": mapping_status,
                     "context": context[:1800],
-                    "candidateStatus": "year_mapped_candidate" if mapped else (
+                    "candidateStatus": "coordinate_year_candidate" if mapped else (
                         "numeric_candidates_found" if numbers else "label_only"),
                 })
                 if len(hits) >= max_hits:
                     return hits
     return hits
-
 
 def main():
     source = json.loads(SOURCE.read_text(encoding="utf-8"))
