@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - "scripts/probe_cninfo_financial_fields.py"
+      - "scripts/test_cninfo_financial_parser.py"
       - ".github/workflows/probe-cninfo-financial-fields.yml"
   workflow_dispatch:
 
@@ -23,7 +24,7 @@ jobs:
       - name: Install PDF text extraction
         run: python -m pip install --disable-pip-version-check pymupdf
       - name: Validate syntax
-        run: python -m py_compile scripts/probe_cninfo_financial_fields.py
+        run: python -m py_compile scripts/probe_cninfo_financial_fields.py scripts/test_cninfo_financial_parser.py
       - name: Unit-test annual value mapping
         run: python -m unittest scripts/test_cninfo_financial_parser.py -v
       - name: Extract financial-label evidence from six samples
