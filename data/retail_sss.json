@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
-  "description": "Retail same-store sales growth; only company-disclosed comparable-store metrics. Missing means unknown, never inferred from total revenue growth.",
+  "schemaVersion": 2,
+  "description": "Retail same-store sales growth rate (同比增长率, percent): (current-period comparable-store sales / prior-year same-period comparable-store sales - 1) * 100. Each record growth is a numeric percentage, e.g. 8.0 means +8.0%. Only company-disclosed comparable-store metrics; never infer from total revenue growth. Missing means unknown.",
   "records": {}
 }
