@@ -20,8 +20,10 @@ HEADERS = {
 WORKERS = 4
 RETRIES = 2
 PAGE_SIZE = 16
-INCOME_FIELDS = ("PARENT_NETPROFIT", "DEDUCT_PARENT_NETPROFIT", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME", "RESEARCH_EXPENSE")
-BALANCE_FIELDS = ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "PARENT_EQUITY_BALANCE", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL", "MONETARYFUNDS", "SHORT_LOAN", "LONG_LOAN", "BOND_PAYABLE", "SHORT_BOND_PAYABLE", "BORROW_FUND")
+INCOME_FIELDS = ("PARENT_NETPROFIT", "DEDUCT_PARENT_NETPROFIT", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME", "RESEARCH_EXPENSE", "OPERATE_PROFIT", "EBIT", "EBITDA", "INTEREST_EXPENSE", "FINANCE_EXPENSE")
+BALANCE_FIELDS = ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "PARENT_EQUITY_BALANCE", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL", "MONETARYFUNDS", "SHORT_LOAN", "LONG_LOAN", "BOND_PAYABLE", "SHORT_BOND_PAYABLE", "BORROW_FUND", "LEASE_LIABILITIES", "LEASE_LIAB")
+CASHFLOW_FIELDS = ("NETCASH_OPERATE", "CONSTRUCT_LONG_ASSET", "IA_AMORTIZE", "LPE_AMORTIZE", "USERIGHT_ASSET_AMORTIZE", "DEFER_INCOME_AMORTIZE", "DEPRECIATION", "DEPRECIATION_EXPENSE", "FIXED_ASSET_DEPRECIATION", "DEPRECIATION_AMORTIZATION")
+DIVIDEND_FIELDS = ("SECURITY_CODE", "REPORT_DATE", "PRETAX_BONUS_RMB", "TOTAL_SHARES", "ASSIGN_PROGRESS", "EX_DIVIDEND_DATE", "EQUITY_RECORD_DATE", "NOTICE_DATE", "PLAN_NOTICE_DATE", "IMPL_PLAN_PROFILE")
 
 
 def finite(value):
@@ -73,7 +75,9 @@ def fetch_rows(secucode, report_name):
                 unique.setdefault(report_date, row)
             return [
                 {**{field: (float(row[field]) if finite(row.get(field)) else None) for field in (
-                    INCOME_FIELDS if report_name.endswith(("GINCOME", "BINCOME", "IINCOME", "SINCOME")) else BALANCE_FIELDS
+                    INCOME_FIELDS if report_name.endswith(("GINCOME", "BINCOME", "IINCOME", "SINCOME"))
+                    else CASHFLOW_FIELDS if report_name.endswith(("GCASHFLOW", "BCASHFLOW", "ICASHFLOW", "SCASHFLOW"))
+                    else BALANCE_FIELDS
                 )}, "REPORT_DATE": report_date}
                 for report_date, row in list(unique.items())[:16]
             ]
@@ -84,27 +88,82 @@ def fetch_rows(secucode, report_name):
     raise RuntimeError(last_error)
 
 
+def fetch_dividends(secucode):
+    code = secucode.split(".")[0]
+    params = {
+        "reportName": "RPT_SHAREBONUS_DET", "columns": "ALL",
+        "filter": f'(SECURITY_CODE="{code}")', "pageNumber": "1",
+        "pageSize": "100", "sortTypes": "-1", "sortColumns": "EX_DIVIDEND_DATE",
+        "source": "HSF10", "client": "PC",
+    }
+    url = BASE + "?" + urllib.parse.urlencode(params)
+    last_error = "dividend response unavailable"
+    for attempt in range(RETRIES):
+        try:
+            request = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(request, timeout=25) as response:
+                payload = json.loads(response.read().decode("utf-8-sig"))
+            result = payload.get("result") or {}
+            rows = result.get("data")
+            if rows is None and isinstance(payload.get("data"), dict):
+                rows = payload["data"].get("data")
+            if rows is None and isinstance(payload.get("data"), list):
+                rows = payload["data"]
+            if not isinstance(rows, list):
+                raise RuntimeError("empty or unexpected dividend response")
+            out = []
+            for row in rows:
+                ex_date = str(row.get("EX_DIVIDEND_DATE") or "")[:10]
+                if not re.match(r"^20\\d{2}-\\d{2}-\\d{2}$", ex_date):
+                    continue
+                out.append({
+                    "REPORT_DATE": str(row.get("REPORT_DATE") or "")[:10],
+                    "EX_DIVIDEND_DATE": ex_date,
+                    "EQUITY_RECORD_DATE": str(row.get("EQUITY_RECORD_DATE") or "")[:10],
+                    "NOTICE_DATE": str(row.get("NOTICE_DATE") or "")[:10],
+                    "PLAN_NOTICE_DATE": str(row.get("PLAN_NOTICE_DATE") or "")[:10],
+                    "PRETAX_BONUS_RMB": float(row["PRETAX_BONUS_RMB"]) if finite(row.get("PRETAX_BONUS_RMB")) else None,
+                    "TOTAL_SHARES": float(row["TOTAL_SHARES"]) if finite(row.get("TOTAL_SHARES")) else None,
+                    "ASSIGN_PROGRESS": str(row.get("ASSIGN_PROGRESS") or ""),
+                    "IMPL_PLAN_PROFILE": str(row.get("IMPL_PLAN_PROFILE") or ""),
+                })
+            return out
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            if attempt + 1 < RETRIES:
+                time.sleep(1.0 * (attempt + 1))
+    raise RuntimeError(last_error)
+
+
 def fetch_stock(item):
     code, stock_meta = item
     code = str(code)
-    if not re.match(r"^\d{6}\.(SH|SZ|BJ)$", code):
-        return code, None, None, "invalid security code"
+    if not re.match(r"^\\d{6}\\.(SH|SZ|BJ)$", code):
+        return code, None, None, None, None, "invalid security code"
     meta = stock_meta.get("industry") if isinstance(stock_meta, dict) else {}
     meta = meta if isinstance(meta, dict) else {}
     industry = " ".join(str(meta.get(k, "")) for k in ("l2", "l3"))
     prefix = "B" if "银行" in industry else "I" if "保险" in industry else "S" if "证券" in industry else "G"
-    income = balance = None
+    income = balance = cashflow = dividends = None
     errors = []
+    for label, report, setter in (
+        ("income", f"RPT_F10_FINANCE_{prefix}INCOME", "income"),
+        ("balance", f"RPT_F10_FINANCE_{prefix}BALANCE", "balance"),
+        ("cashflow", f"RPT_F10_FINANCE_{prefix}CASHFLOW", "cashflow"),
+    ):
+        try:
+            rows = fetch_rows(code, report)
+            if setter == "income": income = rows
+            elif setter == "balance": balance = rows
+            else: cashflow = rows
+        except Exception as exc:
+            errors.append(label + ": " + str(exc)[:100])
+        time.sleep(0.08)
     try:
-        income = fetch_rows(code, f"RPT_F10_FINANCE_{prefix}INCOME")
+        dividends = fetch_dividends(code)
     except Exception as exc:
-        errors.append("income: " + str(exc)[:100])
-    time.sleep(0.08)
-    try:
-        balance = fetch_rows(code, f"RPT_F10_FINANCE_{prefix}BALANCE")
-    except Exception as exc:
-        errors.append("balance: " + str(exc)[:100])
-    return code, income, balance, "; ".join(errors) if errors else None
+        errors.append("dividend: " + str(exc)[:100])
+    return code, income, balance, cashflow, dividends, "; ".join(errors) if errors else None
 
 
 def has_ttm_input(rows, fields):
@@ -145,6 +204,9 @@ def main():
         or not stock.get("valuationIncome")
         or not isinstance(stock.get("valuationBalance"), list)
         or not stock.get("valuationBalance")
+        or not isinstance(stock.get("valuationCashflow"), list)
+        or not stock.get("valuationCashflow")
+        or not isinstance(stock.get("dividendEvents"), list)
         or any("TOTAL_OPERATE_INCOME" not in row for row in (stock.get("valuationIncome") or []))
     ]
     print(f"Valuation records already complete: {len(stocks) - len(tasks)}/{len(stocks)}", flush=True)
@@ -153,12 +215,18 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
         futures = {pool.submit(fetch_stock, item): item[0] for item in tasks}
         for done, future in enumerate(concurrent.futures.as_completed(futures), 1):
-            code, income, balance, error = future.result()
+            code, income, balance, cashflow, dividends, error = future.result()
             stock = stocks[code]
             if income is not None:
                 stock["valuationIncome"] = income
             if balance is not None:
                 stock["valuationBalance"] = balance
+            if cashflow is not None:
+                stock["valuationCashflow"] = cashflow
+            if dividends is not None:
+                stock["dividendEvents"] = dividends
+            stock["valuationCashflowStatus"] = "available" if cashflow else "unavailable"
+            stock["dividendEventsStatus"] = "available" if dividends is not None else "unavailable"
             # Backfill annual supplementary metrics from the same consolidated
             # income/balance rows; preserve any previously populated non-null values.
             annual_income = {
@@ -208,6 +276,8 @@ def main():
         if isinstance(stock.get("valuationIncome"), list) and len(stock.get("valuationIncome") or []) > 0
         and isinstance(stock.get("valuationBalance"), list) and len(stock.get("valuationBalance") or []) > 0
     )
+    cashflow_total = sum(1 for stock in stocks.values() if isinstance(stock.get("valuationCashflow"), list) and len(stock.get("valuationCashflow") or []) > 0)
+    dividend_total = sum(1 for stock in stocks.values() if isinstance(stock.get("dividendEvents"), list) and stock.get("dividendEventsStatus") == "available")
     pe_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationIncome"), ("PARENT_NETPROFIT",)))
     ps_inputs = sum(1 for stock in stocks.values() if has_ttm_input(stock.get("valuationIncome"), ("TOTAL_OPERATE_INCOME", "OPERATE_INCOME")))
     pb_inputs = sum(1 for stock in stocks.values() if (stock.get("valuationBalance") or []) and
@@ -236,6 +306,10 @@ def main():
         "balanceCoveragePct": coverage(balance_total),
         "completeCount": complete_total,
         "completeCoveragePct": coverage(complete_total),
+        "cashflowAvailableCount": cashflow_total,
+        "cashflowCoveragePct": coverage(cashflow_total),
+        "dividendEventsAvailableCount": dividend_total,
+        "dividendEventsCoveragePct": coverage(dividend_total),
         "partialOrUnavailableCount": len(stocks) - complete_total,
         "peTtmInputCount": pe_inputs,
         "peTtmInputCoveragePct": coverage(pe_inputs),
