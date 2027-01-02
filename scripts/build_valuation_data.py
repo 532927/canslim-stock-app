@@ -176,18 +176,15 @@ def has_ttm_input(rows, fields):
     latest = dated[0]
     date = latest["REPORT_DATE"]
     year, month = int(date[:4]), int(date[5:7])
-    def value(row):
-        for field in fields:
-            if finite(row.get(field)):
-                return float(row[field])
-        return None
-    if value(latest) is None:
-        return False
     if month == 12:
-        return True
+        return any(finite(latest.get(field)) for field in fields)
     annual = next((row for row in dated if row["REPORT_DATE"] == f"{year-1}-12-31"), None)
     prior = next((row for row in dated if row["REPORT_DATE"] == f"{year-1}{date[4:]}"), None)
-    return annual is not None and prior is not None and value(annual) is not None and value(prior) is not None
+    if annual is None or prior is None:
+        return False
+    # A fallback is valid only when the same source field exists for all three
+    # comparable periods; never mix revenue/profit fields across reports.
+    return any(all(finite(row.get(field)) for row in (latest, annual, prior)) for field in fields)
 
 
 def main():
