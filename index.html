@@ -942,7 +942,8 @@ function valuationFlowTTM(rows,field,fallbackFields=[]){
  const dated=(Array.isArray(rows)?rows:[]).filter(row=>/^20\d{2}-\d{2}-\d{2}/.test(String(row.REPORT_DATE||""))).sort((a,b)=>String(b.REPORT_DATE).localeCompare(String(a.REPORT_DATE)));
  if(!dated.length)return null;
  const latest=dated[0],date=String(latest.REPORT_DATE).slice(0,10),year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
- const keys=[field,...fallbackFields];\n const current=financialNumber(latest,keys);if(current===null)return null;
+ const keys=[field,...fallbackFields];
+ const current=financialNumber(latest,keys);if(current===null)return null;
  if(month===12)return current;
  const previousAnnual=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+"-12-31");
  const priorYtd=dated.find(row=>String(row.REPORT_DATE).slice(0,10)===String(year-1)+date.slice(4));
