@@ -105,6 +105,23 @@ class ParserTests(unittest.TestCase):
         mapped, _, _, _ = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping(page, "归属于母公司股东的净利润", 2024)
         self.assertEqual(mapped["value"], 90)
 
+    def test_does_not_borrow_values_from_next_financial_line(self):
+        words = [
+            (100, 10, 150, 20, "本期金额", 0, 0, 0),
+            (200, 10, 250, 20, "上期金额", 0, 0, 0),
+            (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0),
+            (20, 48, 90, 58, "经营活动产生的现金流量净额", 0, 0, 0),
+            (100, 48, 140, 58, "12345", 0, 0, 0),
+            (200, 48, 240, 58, "10000", 0, 0, 0),
+        ]
+        page = FakePage("two financial rows", words)
+        mapper = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping
+        mapped, _, _, status = mapper(
+            page, "归属于母公司股东的净利润", 2025
+        )
+        self.assertIsNone(mapped)
+        self.assertEqual(status, "unmapped_no_values_on_label_row")
+
     def test_maps_current_and_prior_period_statement_columns(self):
         words = [
             (100, 10, 150, 20, "本期金额", 0, 0, 0),
