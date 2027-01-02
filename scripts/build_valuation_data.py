@@ -187,6 +187,26 @@ def has_ttm_input(rows, fields):
     return any(all(finite(row.get(field)) for row in (latest, annual, prior)) for field in fields)
 
 
+def should_refresh_valuation(stock, now=None):
+    now = now or datetime.now(timezone.utc)
+    stamp = str(stock.get("valuationRefreshedAt") or "")
+    try:
+        refreshed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        if refreshed.tzinfo is None:
+            refreshed = refreshed.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return True
+    unavailable = (
+        stock.get("valuationDataVersion") != 1
+        or stock.get("valuationIncomeStatus") != "available"
+        or stock.get("valuationBalanceStatus") != "available"
+        or stock.get("valuationCashflowStatus") != "available"
+        or stock.get("dividendEventsStatus") != "available"
+    )
+    retry_days = 7 if unavailable else 30
+    return (now - refreshed).total_seconds() >= retry_days * 86400
+
+
 def main():
     with open(DATA_PATH, "r", encoding="utf-8") as handle:
         dataset = json.load(handle)
@@ -194,19 +214,7 @@ def main():
     if not isinstance(stocks, dict):
         raise RuntimeError("financial dataset has no stocks object")
 
-    tasks = [
-        (code, stock) for code, stock in stocks.items()
-        if stock.get("valuationDataVersion") != 1
-        or not isinstance(stock.get("valuationIncome"), list)
-        or not stock.get("valuationIncome")
-        or not isinstance(stock.get("valuationBalance"), list)
-        or not stock.get("valuationBalance")
-        or not isinstance(stock.get("valuationCashflow"), list)
-        or not stock.get("valuationCashflow")
-        or not isinstance(stock.get("dividendEvents"), list)
-        or stock.get("dividendEventsStatus") not in ("available", "empty")
-        or any("TOTAL_OPERATE_INCOME" not in row for row in (stock.get("valuationIncome") or []))
-    ]
+    tasks = [(code, stock) for code, stock in stocks.items() if should_refresh_valuation(stock)]
     print(f"Valuation records already complete: {len(stocks) - len(tasks)}/{len(stocks)}", flush=True)
     updated = 0
     failed = []
@@ -223,8 +231,11 @@ def main():
                 stock["valuationCashflow"] = cashflow
             if dividends is not None:
                 stock["dividendEvents"] = dividends
+            stock["valuationIncomeStatus"] = "available" if income else "unavailable"
+            stock["valuationBalanceStatus"] = "available" if balance else "unavailable"
             stock["valuationCashflowStatus"] = "available" if cashflow else "unavailable"
             stock["dividendEventsStatus"] = "available" if dividends is not None else "unavailable"
+            stock["valuationRefreshedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
             # Backfill annual supplementary metrics from the same consolidated
             # income/balance rows; preserve any previously populated non-null values.
             annual_income = {
