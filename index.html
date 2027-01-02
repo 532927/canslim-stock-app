@@ -997,7 +997,7 @@ async function renderValuationComparison(dataset,stock,stockKey,industryName){
  const target=$("valuationTable"),status=$("valuationStatus"),source=$("valuationSource");
  if(!target||!status)return;
  if(stock.valuationDataVersion!==1||!Array.isArray(stock.valuationIncome)||!Array.isArray(stock.valuationBalance)){
-  updateInlineValuation({pe:null,pb:null,ps:null,status:"估值财报底表尚未生成，暂不显示估算值"});
+  updateInlineValuation({ps:null,status:"财报底表未生成；PE/PB显示行情源值，PS待财报计算"});
   status.textContent="估值数据尚未生成";
   target.innerHTML='<p class="notice">季度利润表与最新资产负债表的静态数据正在补建；底表更新前不展示估算值。</p>';
   return;
@@ -1622,7 +1622,15 @@ function renderQuoteSnapshot(data,source,savedAt){
  $("quoteGrid").innerHTML=labels.join("");
  const stockQuote=data[currentCode];
  $("stockQuotePanel").innerHTML=currentCode?(stockQuote&&Number.isFinite(stockQuote.price)?stockQuoteCard(stockQuote,(currentName||stockQuote.name||currentCode)+" · "+currentCode):'<div class="stock-quote-card"><div class="stock-quote-name">'+(currentName||currentCode)+' · '+currentCode+'</div><div class="stock-quote-state">暂未取得个股实时报价；可点击下方“刷新行情”重试。</div></div>'):'<div class="stock-quote-card"><div class="stock-quote-name">个股实时价格</div><div class="stock-quote-state">搜索股票后显示价格、涨跌额与涨跌幅。</div></div>';
+ if(currentCode&&stockQuote)refreshInlineValuationQuoteFallback(currentCode);
  $("quoteStatus").textContent="数据源："+({eastmoney:"东方财富",tencent:"腾讯财经",ths:"同花顺"}[source])+" · 获取时间："+new Date(savedAt).toLocaleString()+" · 具体行情时效以数据源为准。";
+}
+async function refreshInlineValuationQuoteFallback(code){
+ try{
+  const quotes=await fetchValuationQuotes([code]);if(code!==currentCode)return;
+  const quote=quotes[code]||{},pe=Number(quote.peTtmReported),pb=Number(quote.pbReported);
+  updateInlineValuation({pe:Number.isFinite(pe)&&pe>0?pe:null,pb:Number.isFinite(pb)&&pb>0?pb:null,ps:null,status:"东方财富行情估值字段；PS等待季度财报计算"});
+ }catch(error){if(code===currentCode)updateInlineValuation({status:"行情估值暂不可用；等待财报底表"});}
 }
 let quoteRefreshPromise=null;
 async function refreshQuotes(){
