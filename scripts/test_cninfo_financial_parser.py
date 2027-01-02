@@ -36,6 +36,8 @@ class ParserTests(unittest.TestCase):
             "归属于上市公司股东的扣除非经常性损益后的净利润",
             "扣除非经常性损益的归属于母公司股东的净利润",
             "扣除非经常性损益后归属于上市公司普通股股东的净利润",
+            "扣除非经常性损益的净利润",
+            "扣除非经常损益后的净利润",
         ]
         for label in variants:
             with self.subTest(label=label):
@@ -47,6 +49,19 @@ class ParserTests(unittest.TestCase):
                 self.assertEqual(len(hits), 1)
                 self.assertEqual(hits[0]["numbersAfterLabel"][0]["value"], 123.45)
                 self.assertIsNone(hits[0]["yearMappedCandidate"])
+
+    def test_common_adjusted_profit_label_variants_are_recognized(self):
+        from scripts.probe_cninfo_financial_fields import LABELS
+        variants = ["扣除非经常性损益的净利润", "扣除非经常损益后的净利润"]
+        for label in variants:
+            with self.subTest(label=label):
+                self.assertIn(label, LABELS["deduct_parent_netprofit"])
+                hits = extract_candidates(
+                    [FakePage(label + "\\n123.45")],
+                    "deduct_parent_netprofit", [label], 2025
+                )
+                self.assertEqual(len(hits), 1)
+                self.assertEqual(hits[0]["numbersAfterLabel"][0]["value"], 123.45)
 
     def test_coordinate_maps_current_year_column(self):
         words = [
