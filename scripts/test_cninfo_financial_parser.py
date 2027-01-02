@@ -99,7 +99,7 @@ class ParserTests(unittest.TestCase):
         words = [
             (100, 10, 130, 20, "2025年", 0, 0, 0), (200, 10, 230, 20, "2024年", 0, 0, 0),
             (20, 30, 90, 40, "归属于母公司股东的净利润", 0, 0, 0),
-            (100, 30, 130, 40, "100", 0, 0, 0), (200, 30, 230, 40, "90", 0, 0, 0),
+            (100, 48, 130, 58, "100", 0, 0, 0), (200, 48, 230, 58, "90", 0, 0, 0),
         ]
         page = FakePage("归属于母公司股东的净利润\\n100 90", words)
         mapped, _, _, _ = __import__("scripts.probe_cninfo_financial_fields", fromlist=["_coordinate_year_mapping"])._coordinate_year_mapping(page, "归属于母公司股东的净利润", 2024)
