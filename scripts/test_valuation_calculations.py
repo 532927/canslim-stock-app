@@ -57,7 +57,7 @@ def completed_dividend_cash(events, as_of):
     cutoff = as_of - dt.timedelta(days=365)
     total = 0.0
     for event in events:
-        if "实施分配" not in str(event.get("ASSIGN_PROGRESS", "")):
+        if "实施" not in str(event.get("ASSIGN_PROGRESS", "")):
             continue
         try:
             ex_date = dt.date.fromisoformat(str(event.get("EX_DIVIDEND_DATE", ""))[:10])
