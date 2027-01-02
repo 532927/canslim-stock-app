@@ -194,6 +194,26 @@ def _coordinate_year_mapping(page, term, report_year, occurrence_index=0):
     return parsed, [year for year, _ in year_columns], row["text"], "coordinate_column_candidate"
 
 
+def infer_unit(lines, line_index, field):
+    """Use an explicit unit marker close to the current table; otherwise unknown."""
+    window = lines[max(0, line_index - 15):line_index + 1]
+    markers = [
+        (r"(?:单位|货币单位)\s*[:：]?\s*(?:人民币)?亿元|（亿元）", "亿元"),
+        (r"(?:单位|货币单位)\s*[:：]?\s*(?:人民币)?百万元|（百万元）", "百万元"),
+        (r"(?:单位|货币单位)\s*[:：]?\s*(?:人民币)?万元|（万元）", "万元"),
+        (r"(?:单位|货币单位)\s*[:：]?\s*(?:人民币)?元|（元）", "元"),
+    ]
+    for line in reversed(window):
+        for pattern, unit in markers:
+            if re.search(pattern, line):
+                return unit, line[:160]
+    if field == "roe":
+        for line in reversed(window[-5:]):
+            if re.search(r"（%）|（%|收益率.*%", line):
+                return "percent", line[:160]
+    return "unknown", ""
+
+
 def extract_candidates(doc, field, terms, report_year, max_hits=30):
     """Extract label evidence; year mapping requires coordinate-aligned columns."""
     hits, seen = [], set()
@@ -225,17 +245,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 mapped, header_years, header_line, mapping_status = _coordinate_year_mapping(
                     page, term, int(report_year), occurrence_index)
                 context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
-                unit = "unknown"
-                if re.search(r"亿元", context):
-                    unit = "亿元"
-                elif re.search(r"百万元", context):
-                    unit = "百万元"
-                elif re.search(r"万元", context):
-                    unit = "万元"
-                elif re.search(r"(?:单位|货币单位)\s*[:：]?\s*元|（元）", context):
-                    unit = "元"
-                elif field == "roe" and re.search(r"（%）|（%|%）：|收益率.*%", context):
-                    unit = "percent"
+                unit, unit_evidence = infer_unit(lines, line_index, field)
                 key = (page_index + 1, term, line_index)
                 if key in seen:
                     continue
@@ -243,7 +253,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 hits.append({
                     "term": term, "page": page_index + 1, "lineIndex": line_index,
                     "matchedText": match.group(0), "rowText": row_text[:1200],
-                    "numbersAfterLabel": numbers, "unitHint": unit,
+                    "numbersAfterLabel": numbers, "unitHint": unit,\n                    "unitEvidence": unit_evidence,
                     "headerYears": header_years, "headerLine": header_line,
                     "yearMappedCandidate": mapped, "mappingStatus": mapping_status,
                     "context": context[:1800],
