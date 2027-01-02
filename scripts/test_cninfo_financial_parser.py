@@ -30,7 +30,7 @@ class ParserTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertIn(label, LABELS["deduct_parent_netprofit"])
                 hits = extract_candidates(
-                    [FakePage(label + "\\n123.45")],
+                    [FakePage(label + "\n123.45")],
                     "deduct_parent_netprofit", [label], 2025
                 )
                 self.assertEqual(len(hits), 1)
