@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Probe candidate Eastmoney fields for supplementary financial metrics.
 
+Discovery run refreshed 2027-01-02.
+
 This is discovery-only: it records raw field names and sample values, and does
 not mark any candidate as production-valid without later reconciliation.
 """
