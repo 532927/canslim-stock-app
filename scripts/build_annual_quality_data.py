@@ -265,10 +265,8 @@ def main():
                 results = {
                     code: value for code, value in previous["stocks"].items()
                     if code in universe and value.get("status") == "complete"
-                    and isinstance(value.get("supplementary"), dict)
-                    and isinstance(value.get("supplementaryStatus"), dict)
                 }
-                print(f"Resuming from checkpoint: {len(results)} complete stocks retained")
+                print(f"Resuming from checkpoint: {len(results)} validated annual stocks retained; supplementary fields are backfilled separately")
         except Exception as exc:
             print(f"Ignoring unreadable checkpoint: {type(exc).__name__}: {exc}")
 

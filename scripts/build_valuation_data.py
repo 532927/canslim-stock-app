@@ -20,8 +20,8 @@ HEADERS = {
 WORKERS = 4
 RETRIES = 2
 PAGE_SIZE = 16
-INCOME_FIELDS = ("PARENT_NETPROFIT", "DEDUCT_PARENT_NETPROFIT", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME")
-BALANCE_FIELDS = ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL")
+INCOME_FIELDS = ("PARENT_NETPROFIT", "DEDUCT_PARENT_NETPROFIT", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME", "RESEARCH_EXPENSE")
+BALANCE_FIELDS = ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "PARENT_EQUITY_BALANCE", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL", "MONETARYFUNDS", "SHORT_LOAN", "LONG_LOAN", "BOND_PAYABLE", "SHORT_BOND_PAYABLE", "BORROW_FUND")
 
 
 def finite(value):
@@ -129,14 +129,42 @@ def main():
                 stock["valuationIncome"] = income
             if balance is not None:
                 stock["valuationBalance"] = balance
-            if income is not None and balance is not None:
+            # Backfill annual supplementary metrics from the same consolidated
+            # income/balance rows; preserve any previously populated non-null values.
+            annual_income = {
+                row["REPORT_DATE"][:4]: row for row in (stock.get("valuationIncome") or [])
+                if str(row.get("REPORT_DATE", "")).endswith("-12-31")
+            }
+            annual_balance = {
+                row["REPORT_DATE"][:4]: row for row in (stock.get("valuationBalance") or [])
+                if str(row.get("REPORT_DATE", "")).endswith("-12-31")
+            }
+            supplementary = stock.get("supplementary") if isinstance(stock.get("supplementary"), dict) else {}
+            for year in set(annual_income) | set(annual_balance):
+                existing = supplementary.get(year) if isinstance(supplementary.get(year), dict) else {}
+                merged = dict(existing)
+                for field in ("RESEARCH_EXPENSE", "OPERATE_INCOME", "TOTAL_OPERATE_INCOME"):
+                    value = annual_income.get(year, {}).get(field)
+                    if value is not None:
+                        merged[field] = value
+                for field in ("TOTAL_PARENT_EQUITY", "TOTAL_EQUITY", "PARENT_EQUITY_BALANCE", "TOTAL_ASSETS", "TOTAL_LIABILITIES", "SHARE_CAPITAL", "MONETARYFUNDS", "SHORT_LOAN", "LONG_LOAN", "BOND_PAYABLE", "SHORT_BOND_PAYABLE", "BORROW_FUND"):
+                    value = annual_balance.get(year, {}).get(field)
+                    if value is not None:
+                        merged[field] = value
+                merged["REPORT_DATE"] = year + "-12-31"
+                supplementary[year] = merged
+            stock["supplementary"] = supplementary
+            if income is not None and len(income) > 0:
+                stock["valuationBalance"] = balance if balance is not None else (stock.get("valuationBalance") or [])
                 stock["valuationDataVersion"] = 1
-                stock["valuationDataStatus"] = "source_rows_available"
+                stock["valuationDataStatus"] = "source_rows_available" if balance is not None and len(balance) > 0 else "income_available_balance_unavailable"
                 updated += 1
+                if balance is None or not len(balance):
+                    failed.append({"code": code, "error": error or "balance statement unavailable; PE/PS/PEG remain usable when inputs exist, PB stays unknown"})
             else:
                 stock["valuationDataVersion"] = 0
-                stock["valuationDataStatus"] = "partial_or_unavailable"
-                failed.append({"code": code, "error": error or "one statement unavailable"})
+                stock["valuationDataStatus"] = "income_unavailable"
+                failed.append({"code": code, "error": error or "income statement unavailable"})
             if done % 50 == 0 or done == len(tasks):
                 print(f"Valuation data progress {done}/{len(tasks)}; usable={updated}; unavailable={len(failed)}", flush=True)
 
