@@ -57,7 +57,7 @@ LABELS = {
     ],
 }
 EXCLUDE = ("摘要", "英文", "English")
-NUMBER = re.compile(r"(?<![A-Za-z])\(?-?\d[\d,]*(?:\.\d+)?\)?%?")
+NUMBER = re.compile(r"(?<![A-Za-z0-9.,])\(?-?\d[\d,]*(?:\.\d+)?\)?%?")
 
 
 def download(url):
