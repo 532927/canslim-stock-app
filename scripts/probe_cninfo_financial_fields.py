@@ -278,14 +278,21 @@ def classify_statement_scope(page_text):
 
 
 
-def validate_coordinate_candidate(mapped, row_text):
-    """Reject coordinate values that cannot be found in the extracted label window."""
+def validate_coordinate_candidate(mapped, row_text, field=None):
+    """Reject values unsupported by the label window or implausible for the metric."""
     if mapped is None:
         return None, "unmapped"
     tokens = [parse_number(token) for token in NUMBER.findall(row_text)]
     raw_values = {item["raw"] for item in tokens if item}
     if mapped.get("raw") not in raw_values:
         return None, "unmapped_coordinate_value_not_in_label_window"
+    value = mapped.get("value")
+    if field == "roe":
+        # A calendar year accidentally aligned to a percentage column is never ROE.
+        if value is None or value < -100 or value > 100:
+            return None, "unmapped_implausible_roe_value"
+        if float(value).is_integer() and 1900 <= value <= 2100:
+            return None, "unmapped_roe_matches_calendar_year"
     return mapped, "coordinate_column_candidate"
 
 
@@ -323,7 +330,7 @@ def extract_candidates(doc, field, terms, report_year, max_hits=30):
                 # same label row/window; otherwise x-alignment may have borrowed
                 # a neighboring table's value or a percentage/change column.
                 if mapped is not None:
-                    mapped, validation_status = validate_coordinate_candidate(mapped, row_text)
+                    mapped, validation_status = validate_coordinate_candidate(mapped, row_text, field)
                     if mapped is None:
                         mapping_status = validation_status
                 context = " | ".join(lines[max(0, line_index - 4):min(len(lines), line_index + 4)])
